@@ -158,6 +158,7 @@ const App = () => {
 						/>
 
 						<Route path='/announcement' element={<Announcement />} />
+						<Route path='/announcements' element={<Announcement />} />
 
 						<Route
 							path='/documents'

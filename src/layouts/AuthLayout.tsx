@@ -22,7 +22,7 @@ const NAV_LINKS = [
 const STATS = [
   { value: "12k+", label: "Organizations" },
   { value: "98%", label: "Uptime SLA" },
-  { value: "4.9★", label: "App Rating" },
+  { value: "4.9 / 5", label: "App Rating" },
 ];
 
 const FEATURES = [
@@ -44,7 +44,7 @@ const AuthLayout = () => {
       <header className="relative z-30 flex h-16 w-full items-center justify-between px-6 lg:px-14 border-b border-white/10 bg-[#0d0d14] shrink-0">
         {/* Logo */}
         <span className="text-xl font-bold text-white tracking-wide">
-          HRM<span className="text-[#E91EFA]">360</span>
+          HRM<span className="text-indigo-400">360</span>
         </span>
 
         {/* Nav Links — desktop */}
@@ -70,7 +70,7 @@ const AuthLayout = () => {
           </Link>
           <Link
             to="/register"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold bg-[#2563EB] hover:bg-[#1d4ed8] text-white px-4 py-2 rounded-xl transition-colors"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold bg-[#4A1D96] hover:bg-[#3d177d] text-white px-4 py-2 rounded-xl transition-colors"
           >
             Get started <ArrowRight size={14} />
           </Link>
@@ -86,7 +86,7 @@ const AuthLayout = () => {
             alt="Employee background"
             className="h-full w-full object-cover object-center"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/50 to-black/20" />
+          <div className="absolute inset-0 bg-slate-950/75" />
         </div>
 
         {/* LEFT — marketing copy (desktop only) */}
@@ -94,14 +94,14 @@ const AuthLayout = () => {
 
           {/* Trust badge */}
           <div className="inline-flex items-center gap-2 bg-white/10 border border-white/15 rounded-full px-3 py-1.5 text-xs text-white/70 w-fit mb-8">
-            <Star size={12} className="text-[#E91EFA] fill-[#E91EFA]" />
+            <Star size={12} className="text-indigo-400 fill-indigo-400" />
             Trusted by 12,000+ companies worldwide
           </div>
 
           {/* Headline */}
           <h1 className="text-4xl xl:text-5xl font-extrabold text-white leading-[1.15] tracking-tight mb-5">
             HR operations,<br />
-            <span className="text-[#E91EFA]">simplified.</span>
+            <span className="text-indigo-300">simplified.</span>
           </h1>
           <p className="text-base text-white/55 max-w-md leading-relaxed mb-10">
             HRM360 brings attendance, payroll, recruitment, and performance into one streamlined platform built for modern teams.

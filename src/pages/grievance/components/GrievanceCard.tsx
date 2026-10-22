@@ -30,7 +30,7 @@ export const GrievanceCard = ({ grievance }: { grievance: Grievance }) => {
 			<div className="flex flex-col sm:flex-row justify-between items-start gap-4">
 				
 				<div className="flex gap-3">
-					<div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-[#4A1D96] flex items-center justify-center text-white font-bold text-sm shrink-0">
+					<div className="w-10 h-10 rounded-full bg-[#4A1D96] flex items-center justify-center text-white font-bold text-sm shrink-0">
 						{initials}
 					</div>
 					<div>

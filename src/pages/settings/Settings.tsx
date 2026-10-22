@@ -316,7 +316,7 @@ const Settings = () => {
 
       <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
         <aside className="h-fit rounded-3xl border border-gray-100 bg-white p-3 shadow-xs">
-          <div className="mb-3 rounded-2xl bg-linear-to-br from-[#4A1D96] to-[#8B5CF6] p-4 text-white">
+          <div className="mb-3 rounded-2xl bg-[#4A1D96] p-4 text-white">
             <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-white/15 text-lg font-bold">{String(user?.name || user?.email || "U").charAt(0).toUpperCase()}</div>
             <p className="truncate text-sm font-semibold">{user?.name || user?.fullName || "Account user"}</p>
             <p className="mt-1 truncate text-xs text-indigo-100">{user?.email || ""}</p>

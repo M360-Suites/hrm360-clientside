@@ -108,7 +108,7 @@ const Attendance = () => {
   // console.log("location:", location);
 
   const { employees, fetchEmployees } = useEmployeeStore();
-  const { isAdmin } = useAuthStore();
+  const { user, isAdmin } = useAuthStore();
 
   const [time, setTime] = useState(new Date());
   const [searchQuery, setSearchQuery] = useState("");
@@ -126,7 +126,8 @@ const Attendance = () => {
   const localDateKey = `${dateKey.getFullYear()}-${String(
     dateKey.getMonth() + 1,
   ).padStart(2, "0")}-${String(dateKey.getDate()).padStart(2, "0")}`;
-  const todayKey = `attendance:${localDateKey}`;
+  const userId = user?._id || user?.id || "default";
+  const todayKey = `attendance:${userId}:${localDateKey}`;
 
   useEffect(() => {
     if (fetchedOnce.current) return;
@@ -197,6 +198,8 @@ const Attendance = () => {
     "7h 55m left today";
 
   const checkedInTime =
+    clockInTimeValue ||
+    employeeToday?.checkedInAt ||
     (localClockInAt
       ? localClockInAt.toLocaleTimeString("en-GB", {
           hour: "2-digit",
@@ -204,10 +207,9 @@ const Attendance = () => {
           second: "2-digit",
         })
       : "") ||
-    clockInTimeValue ||
-    employeeToday?.checkedInAt ||
-    "09:09:23";
+    "09:00:00";
 
+  // 1. Initial check from local storage as quick optimistic state
   useEffect(() => {
     const persistedRaw = localStorage.getItem(todayKey);
     if (persistedRaw) {
@@ -231,22 +233,32 @@ const Attendance = () => {
     }
   }, [todayKey]);
 
+  // 2. Authoritative sync from backend response (cross-device: desktop <-> mobile)
   useEffect(() => {
-    // Backup behavior: if backend dashboard eventually includes today info,
-    // sync phase only when local phase is still idle.
-    if (attendancePhase !== "idle") return;
     if (hasClockedOut) {
       setAttendancePhase("clocked_out");
       const parsed = parseClockTimeToDate(clockInTimeValue);
       if (parsed) setLocalClockInAt(parsed);
-      return;
-    }
-    if (hasClockedIn) {
+      localStorage.setItem(
+        todayKey,
+        JSON.stringify({
+          phase: "clocked_out",
+          clockInTime: clockInTimeValue || "",
+        }),
+      );
+    } else if (hasClockedIn) {
       setAttendancePhase("clocked_in");
       const parsed = parseClockTimeToDate(clockInTimeValue);
       if (parsed) setLocalClockInAt(parsed);
+      localStorage.setItem(
+        todayKey,
+        JSON.stringify({
+          phase: "clocked_in",
+          clockInTime: clockInTimeValue || "",
+        }),
+      );
     }
-  }, [attendancePhase, hasClockedIn, hasClockedOut, clockInTimeValue]);
+  }, [hasClockedIn, hasClockedOut, clockInTimeValue, todayKey]);
 
   const filteredEmployees = useMemo(() => {
     return employees.filter(

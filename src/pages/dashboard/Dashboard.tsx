@@ -19,6 +19,7 @@ import {
   Zap,
   BarChart2,
   Sparkles,
+  Megaphone,
 } from "lucide-react";
 import { useEmployeeStore } from "../../store/useEmployeeStore";
 import { useAttendanceStore } from "../../store/useAttendanceStore";
@@ -108,7 +109,14 @@ const Dashboard = () => {
     isLoading: announcementsLoading,
     fetchAnnouncements,
     fetchUserAnnouncements,
+    createAnnouncement,
   } = useAnnouncementStore();
+
+  // Announcement Prompt Modal (Admin, once per day)
+  const [showAnnouncementPrompt, setShowAnnouncementPrompt] = useState(false);
+  const [promptSubmitting, setPromptSubmitting] = useState(false);
+  const [promptScope, setPromptScope] = useState<"today" | "coming_days" | "week">("today");
+  const [promptForm, setPromptForm] = useState({ title: "", body: "" });
 
   const employeeName = user?.name?.split(" ")[0] || "Employee";
 
@@ -120,7 +128,61 @@ const Dashboard = () => {
     fetchTodayStats();
     fetchLeaves();
     fetchAnnouncements();
-  }, [isAdmin, fetchEmployees, fetchTodayStats, fetchLeaves, fetchAnnouncements]);
+
+    // Check if daily announcement prompt has already been shown today
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const userId = user?._id || user?.id || "admin";
+    const promptStorageKey = `announcement_prompt_${userId}_${todayStr}`;
+    const alreadyShown = localStorage.getItem(promptStorageKey);
+
+    if (!alreadyShown) {
+      // Show modal after brief render
+      const timer = setTimeout(() => {
+        setShowAnnouncementPrompt(true);
+        localStorage.setItem(promptStorageKey, "true");
+      }, 800);
+      return () => clearTimeout(timer);
+    }
+  }, [isAdmin, fetchEmployees, fetchTodayStats, fetchLeaves, fetchAnnouncements, user]);
+
+  const handleDismissPrompt = () => {
+    setShowAnnouncementPrompt(false);
+    setPromptForm({ title: "", body: "" });
+  };
+
+  const handleCreatePromptAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!promptForm.title.trim() || !promptForm.body.trim()) {
+      showToast("error", "Please provide a title and announcement message.");
+      return;
+    }
+
+    setPromptSubmitting(true);
+    const scopePrefix =
+      promptScope === "today"
+        ? "[Today] "
+        : promptScope === "coming_days"
+          ? "[Upcoming] "
+          : "[This Week] ";
+
+    const fullTitle = `${scopePrefix}${promptForm.title.trim()}`;
+    const success = await createAnnouncement({
+      title: fullTitle,
+      body: promptForm.body.trim(),
+      receivers: "all",
+    });
+
+    setPromptSubmitting(false);
+
+    if (success) {
+      showToast("success", "Announcement published successfully!");
+      setShowAnnouncementPrompt(false);
+      setPromptForm({ title: "", body: "" });
+      fetchAnnouncements();
+    } else {
+      showToast("error", "Failed to publish announcement.");
+    }
+  };
 
   useEffect(() => {
     if (isAdmin) return;
@@ -236,12 +298,12 @@ const Dashboard = () => {
           <div>
             <div className="flex items-center gap-2 mb-3">
               <span className="inline-flex items-center gap-1.5 bg-white/15 border border-white/20 rounded-full px-3 py-1 text-xs font-semibold">
-                <Sparkles size={11} className="text-[#E91EFA]" />
+                <Sparkles size={12} className="text-indigo-200" />
                 {isAdmin ? "Admin Dashboard" : "My Workspace"}
               </span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight mb-1.5">
-              {isAdmin ? "Welcome back 👋" : `${greeting}, ${employeeName} 👋`}
+              {isAdmin ? "Welcome back" : `${greeting}, ${employeeName}`}
             </h2>
             <p className="text-white/60 text-sm max-w-md">
               {isAdmin
@@ -467,10 +529,13 @@ const Dashboard = () => {
               <h3 className="font-semibold text-gray-800 text-sm">Announcements</h3>
             </div>
             {announcements.length > 0 && (
-              <span className="text-xs text-[#2563EB] font-semibold cursor-pointer hover:underline"
-                onClick={() => navigate("/announcements")}>
+              <button
+                type="button"
+                className="text-xs text-[#4A1D96] font-semibold cursor-pointer hover:underline"
+                onClick={() => navigate("/announcement")}
+              >
                 View all
-              </span>
+              </button>
             )}
           </div>
 
@@ -644,6 +709,132 @@ const Dashboard = () => {
                   >
                     {isLoading && <Loader2 className="animate-spin" size={16} />}
                     Add Member
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── DAILY ANNOUNCEMENT PROMPT POPUP (ADMIN ONLY) ── */}
+      {showAnnouncementPrompt && isAdmin && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
+          <div className="mobile-safe-bottom bg-white rounded-t-3xl shadow-2xl w-full max-w-lg max-h-[92dvh] overflow-y-auto sm:rounded-2xl border border-gray-100">
+            <div className="p-6 sm:p-8">
+              <div className="flex items-start justify-between gap-4 mb-5 border-b border-gray-100 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-xl bg-violet-50 text-[#4A1D96] flex items-center justify-center shrink-0 border border-violet-100">
+                    <Megaphone size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-gray-900 leading-tight">Daily Announcement Prompt</h3>
+                    <p className="text-xs text-gray-500 mt-0.5">Post an update for today, upcoming days, or this week</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDismissPrompt}
+                  className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors"
+                  aria-label="Dismiss prompt"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreatePromptAnnouncement} className="space-y-4">
+                {/* Target Scope Selection */}
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-gray-600 mb-2">
+                    Schedule Period
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPromptScope("today")}
+                      className={`px-3 py-2 text-xs font-medium rounded-xl border transition-colors ${
+                        promptScope === "today"
+                          ? "bg-[#4A1D96] text-white border-[#4A1D96]"
+                          : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
+                      }`}
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPromptScope("coming_days")}
+                      className={`px-3 py-2 text-xs font-medium rounded-xl border transition-colors ${
+                        promptScope === "coming_days"
+                          ? "bg-[#4A1D96] text-white border-[#4A1D96]"
+                          : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
+                      }`}
+                    >
+                      Coming Days
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPromptScope("week")}
+                      className={`px-3 py-2 text-xs font-medium rounded-xl border transition-colors ${
+                        promptScope === "week"
+                          ? "bg-[#4A1D96] text-white border-[#4A1D96]"
+                          : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100"
+                      }`}
+                    >
+                      For the Week
+                    </button>
+                  </div>
+                </div>
+
+                {/* Title */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                    Announcement Headline
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={promptForm.title}
+                    onChange={(e) => setPromptForm((prev) => ({ ...prev, title: e.target.value }))}
+                    placeholder="e.g. Schedule Update, Office Closure, Team Meeting"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#4A1D96]/20 focus:border-[#4A1D96]"
+                  />
+                </div>
+
+                {/* Message Body */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                    Message Body
+                  </label>
+                  <textarea
+                    required
+                    rows={4}
+                    value={promptForm.body}
+                    onChange={(e) => setPromptForm((prev) => ({ ...prev, body: e.target.value }))}
+                    placeholder="Write your announcement details here for the staff..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#4A1D96]/20 focus:border-[#4A1D96] resize-none"
+                  />
+                </div>
+
+                {/* Actions */}
+                <div className="pt-2 flex flex-col-reverse sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleDismissPrompt}
+                    className="flex-1 py-2.5 border border-gray-200 text-gray-600 rounded-xl text-sm font-semibold hover:bg-gray-50 transition-colors"
+                  >
+                    Skip for Today
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={promptSubmitting}
+                    className="flex-1 py-2.5 bg-[#4A1D96] hover:bg-[#3d177d] text-white rounded-xl text-sm font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                  >
+                    {promptSubmitting ? (
+                      <Loader2 className="animate-spin" size={16} />
+                    ) : (
+                      <Megaphone size={16} />
+                    )}
+                    Publish Announcement
                   </button>
                 </div>
               </form>

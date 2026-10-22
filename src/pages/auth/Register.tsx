@@ -235,7 +235,7 @@ const Register = () => {
 								setAgreed(e.target.checked);
 								setErrors((prev) => ({ ...prev, terms: "" }));
 							}}
-							className="mt-0.5 accent-[#2563EB]"
+							className="mt-0.5 accent-[#4A1D96]"
 						/>
 						<span className="text-xs text-white/40 leading-relaxed">
 							I agree to the Terms of Service and Privacy Policy.
@@ -249,7 +249,7 @@ const Register = () => {
 				<button
 					type="submit"
 					disabled={isLoading}
-					className="w-full mt-1 py-3 bg-[#2563EB] hover:bg-[#1d4ed8] text-white rounded-xl font-semibold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+					className="w-full mt-1 py-3 bg-[#4A1D96] hover:bg-[#3d177d] text-white rounded-xl font-semibold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
 				>
 					{isLoading && <Loader2 className="animate-spin" size={16} />}
 					Create account

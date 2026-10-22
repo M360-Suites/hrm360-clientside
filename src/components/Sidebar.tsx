@@ -91,9 +91,8 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
 			<div className='p-6 flex items-center justify-between'>
 				<div className='flex items-center gap-2'>
 					<span className='font-bold text-xl text-white tracking-wide'>
-						HRM<span className="text-[#E91EFA]">360</span>
+						HRM<span className="text-indigo-300">360</span>
 					</span>
-					<span className="w-2 h-2 rounded-full bg-[#E91EFA] animate-pulse"></span>
 				</div>
 				<button
 					onClick={onClose}
@@ -133,10 +132,10 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
 									onClick={() => {
 										if (window.innerWidth < 1024) onClose?.();
 									}}
-									className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm transition-all duration-200 ${
+									className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
 										isActive
-											? "text-white bg-[#8B5CF6] font-medium shadow-md shadow-[#8B5CF6]/30"
-											: "text-white/80 hover:bg-[#8B5CF6]/40 hover:text-white"
+											? "text-white bg-white/15"
+											: "text-white/75 hover:bg-white/10 hover:text-white"
 									}`}
 								>
 									<Icon

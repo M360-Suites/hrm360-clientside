@@ -130,7 +130,7 @@ const Login = () => {
         <button
           type="submit"
           disabled={isLoading}
-          className="w-full mt-2 py-3 bg-[#2563EB] hover:bg-[#1d4ed8] text-white rounded-xl font-semibold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+          className="w-full mt-2 py-3 bg-[#4A1D96] hover:bg-[#3d177d] text-white rounded-xl font-semibold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
         >
           {isLoading && <Loader2 className="animate-spin" size={16} />}
           Sign in

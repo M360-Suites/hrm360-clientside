@@ -1,4 +1,4 @@
-import {
+﻿import {
   BriefcaseBusiness,
   Building2,
   CalendarDays,
@@ -71,7 +71,7 @@ const getDaysUntilClosing = (value?: string) => {
 
 const splitDetails = (value?: string) =>
   (value || "")
-    .split(/\r?\n|â€¢|;/)
+    .split(/\r?\n|•|;/)
     .map((item) => item.replace(/^[-*]\s*/, "").trim())
     .filter(Boolean);
 
@@ -358,7 +358,7 @@ const Recruitment = () => {
               <Field label="Department"><input required value={jobForm.department} onChange={(event) => setJobForm({ ...jobForm, department: event.target.value })} className={inputClass} placeholder="e.g. Product" /></Field>
               <Field label="Location"><input required value={jobForm.location} onChange={(event) => setJobForm({ ...jobForm, location: event.target.value })} className={inputClass} placeholder="e.g. Lagos / Hybrid" /></Field>
               <Field label="Employment type"><select value={jobForm.type} onChange={(event) => setJobForm({ ...jobForm, type: event.target.value })} className={inputClass}><option>Full-time</option><option>Part-time</option><option>Contract</option><option>Internship</option><option>Temporary</option></select></Field>
-              <Field label="Salary range"><input required value={jobForm.salaryRange} onChange={(event) => setJobForm({ ...jobForm, salaryRange: event.target.value })} className={inputClass} placeholder="e.g. â‚¦500,000 - â‚¦700,000 monthly" /></Field>
+              <Field label="Salary range"><input required value={jobForm.salaryRange} onChange={(event) => setJobForm({ ...jobForm, salaryRange: event.target.value })} className={inputClass} placeholder="e.g. ₦500,000 - ₦700,000 monthly" /></Field>
               <Field label="Closing date"><input required min={getLocalDate()} type="date" value={jobForm.closingDate} onChange={(event) => setJobForm({ ...jobForm, closingDate: event.target.value })} className={inputClass} /></Field>
             </div>
             <Field label="Job description"><textarea required rows={4} value={jobForm.description} onChange={(event) => setJobForm({ ...jobForm, description: event.target.value })} className={inputClass + " resize-y"} placeholder="Give candidates a clear overview of the role and its impact." /></Field>
@@ -373,7 +373,7 @@ const Recruitment = () => {
         <Modal title="Submit application" subtitle={"Applying for " + selectedJob.title} onClose={() => { setShowApplyModal(false); setSelectedJob(null); }} maxWidth="max-w-2xl">
           <div className="mb-5 flex items-start gap-3 rounded-2xl bg-indigo-50 p-4">
             <div className="rounded-xl bg-white p-2 text-[#4A1D96]"><BriefcaseBusiness size={20} /></div>
-            <div><p className="font-semibold text-gray-900">{selectedJob.title}</p><p className="mt-1 text-xs text-gray-500">{selectedJob.department} Â· {selectedJob.location} Â· {selectedJob.type}</p></div>
+            <div><p className="font-semibold text-gray-900">{selectedJob.title}</p><p className="mt-1 text-xs text-gray-500">{selectedJob.department} · {selectedJob.location} · {selectedJob.type}</p></div>
           </div>
           <form onSubmit={handleApplication} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -404,7 +404,7 @@ const Modal = ({ title, subtitle, onClose, maxWidth, children }: { title: string
 
 const ModalActions = ({ onCancel, loading, submitLabel }: { onCancel: () => void; loading: boolean; submitLabel: string }) => <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-5 sm:flex-row sm:justify-end"><button type="button" onClick={onCancel} className="rounded-xl px-5 py-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-100">Cancel</button><button type="submit" disabled={loading} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#4A1D96] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#8B5CF6] disabled:cursor-not-allowed disabled:opacity-60">{loading && <Loader2 className="animate-spin" size={17} />}{submitLabel}</button></div>;
 
-const JobDetails = ({ job }: { job: Job }) => <div><div className="rounded-3xl bg-linear-to-br from-[#4A1D96] to-[#8B5CF6] p-6 text-white"><div className="flex flex-wrap gap-2 text-xs font-semibold"><span className="rounded-full bg-white/15 px-3 py-1.5">{job.department}</span><span className="rounded-full bg-white/15 px-3 py-1.5">{job.type}</span></div><h2 className="mt-5 text-2xl font-semibold">{job.title}</h2><div className="mt-4 flex flex-wrap gap-4 text-sm text-indigo-100"><span className="flex items-center gap-1.5"><MapPin size={16} />{job.location}</span><span className="flex items-center gap-1.5"><CalendarDays size={16} />Closes {formatDate(job.closingDate)}</span><span className="flex items-center gap-1.5"><Building2 size={16} />{job.salaryRange}</span></div></div><div className="mt-7 space-y-7"><DetailSection title="About the role" text={job.description} /><DetailList title="Key responsibilities" value={job.responsibilities} /><DetailList title="Requirements" value={job.requirements} /></div></div>;
+const JobDetails = ({ job }: { job: Job }) => <div><div className="rounded-3xl bg-[#4A1D96] p-6 text-white"><div className="flex flex-wrap gap-2 text-xs font-semibold"><span className="rounded-full bg-white/15 px-3 py-1.5">{job.department}</span><span className="rounded-full bg-white/15 px-3 py-1.5">{job.type}</span></div><h2 className="mt-5 text-2xl font-semibold">{job.title}</h2><div className="mt-4 flex flex-wrap gap-4 text-sm text-indigo-100"><span className="flex items-center gap-1.5"><MapPin size={16} />{job.location}</span><span className="flex items-center gap-1.5"><CalendarDays size={16} />Closes {formatDate(job.closingDate)}</span><span className="flex items-center gap-1.5"><Building2 size={16} />{job.salaryRange}</span></div></div><div className="mt-7 space-y-7"><DetailSection title="About the role" text={job.description} /><DetailList title="Key responsibilities" value={job.responsibilities} /><DetailList title="Requirements" value={job.requirements} /></div></div>;
 
 const DetailSection = ({ title, text }: { title: string; text?: string }) => <section><h4 className="mb-2 font-semibold text-gray-900">{title}</h4><p className="whitespace-pre-line text-sm leading-7 text-gray-600">{text || "Not specified."}</p></section>;
 
