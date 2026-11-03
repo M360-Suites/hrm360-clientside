@@ -3,6 +3,8 @@ import {
   AlertCircle,
   Calendar,
   CheckCircle2,
+  Circle,
+  Clock,
   Command,
   Filter,
   FolderKanban,
@@ -18,7 +20,6 @@ import {
   X,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -56,6 +57,7 @@ import {
   type ViewMode,
   formatFullDate,
   getAssignees,
+  getAvatarColorClass,
   getComments,
   getDueUrgency,
   getProjectId,
@@ -235,14 +237,12 @@ const TaskManager: React.FC = () => {
   // Global keyboard shortcuts (Linear-style)
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Cmd+K or Ctrl+K opens Command Palette from anywhere
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setCommandOpen((prev) => !prev);
         return;
       }
 
-      // Skip single-key shortcuts if user is typing in an input/textarea/select
       const target = e.target as HTMLElement | null;
       const tagName = target?.tagName?.toLowerCase();
       if (
@@ -471,7 +471,6 @@ const TaskManager: React.FC = () => {
     if (!taskId || !selectedProjectId) return;
     if (normalizeStatus(task?.status) === normalizeStatus(nextStatus)) return;
 
-    // Optimistic update
     const previousTasks = optimisticTasks;
     setOptimisticTasks((prev) =>
       prev.map((t) =>
@@ -542,7 +541,6 @@ const TaskManager: React.FC = () => {
     });
 
     if (ok) {
-      // If quick-added into "In progress" or "Completed", transition the newly created task
       if (status !== "Pending") {
         const latestTasks = useTaskStore.getState().tasks;
         const created = latestTasks.find(
@@ -576,7 +574,6 @@ const TaskManager: React.FC = () => {
 
     if (editingTask) {
       const taskId = getTaskId(editingTask);
-      // Optimistic update
       setOptimisticTasks((prev) =>
         prev.map((t) =>
           getTaskId(t) === taskId
@@ -804,17 +801,22 @@ const TaskManager: React.FC = () => {
 
   // Project stats
   const totalCount = optimisticTasks.length;
-  const completedCount = optimisticTasks.filter(
-    (t) => mapTaskToColumnKey(t) === "completed"
+  const pendingCount = optimisticTasks.filter(
+    (t) => mapTaskToColumnKey(t) === "pending"
   ).length;
   const inProgressCount = optimisticTasks.filter(
     (t) => mapTaskToColumnKey(t) === "inProgress"
+  ).length;
+  const completedCount = optimisticTasks.filter(
+    (t) => mapTaskToColumnKey(t) === "completed"
   ).length;
   const overdueCount = optimisticTasks.filter(
     (t) => getDueUrgency(t) === "overdue"
   ).length;
   const completionPct =
     totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+  const inProgressPct =
+    totalCount > 0 ? Math.round((inProgressCount / totalCount) * 100) : 0;
 
   const projectAssignees = getAssignees(selectedProject);
   const hasActiveFilters =
@@ -856,15 +858,14 @@ const TaskManager: React.FC = () => {
         <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-widest text-[#4A1D96]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-purple-100 text-[#4A1D96] dark:bg-purple-950/60 dark:text-purple-300 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
                 Workspace
               </span>
-              <span className="text-muted-foreground">·</span>
               <span className="text-[11px] text-muted-foreground">
                 Tasks & Projects
               </span>
             </div>
-            <h1 className="text-xl sm:text-2xl font-semibold text-foreground tracking-tight">
+            <h1 className="mt-1 text-xl sm:text-2xl font-semibold text-foreground tracking-tight">
               Task Management
             </h1>
           </div>
@@ -877,7 +878,7 @@ const TaskManager: React.FC = () => {
               onClick={() => setCommandOpen(true)}
               className="gap-2 text-muted-foreground hover:text-foreground"
             >
-              <Command className="size-3.5" />
+              <Command className="size-3.5 text-[#4A1D96]" />
               <span className="hidden sm:inline">Command</span>
               <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-mono">
                 ⌘K
@@ -891,6 +892,7 @@ const TaskManager: React.FC = () => {
                 setEditingProject(null);
                 setProjectDialogOpen(true);
               }}
+              className="border-purple-200 text-[#4A1D96] hover:bg-purple-50 dark:border-purple-900 dark:text-purple-300"
             >
               <FolderKanban className="size-3.5" />
               <span>New Project</span>
@@ -914,6 +916,71 @@ const TaskManager: React.FC = () => {
             </Button>
           </div>
         </header>
+
+        {/* Colorful KPI Summary Cards */}
+        {selectedProject && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {/* Total Tasks */}
+            <div className="flex items-center justify-between rounded-2xl border border-purple-200/80 bg-purple-50/55 dark:border-purple-900/50 dark:bg-purple-950/20 p-3.5">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-purple-700 dark:text-purple-300">
+                  Total Tasks
+                </p>
+                <p className="mt-1 text-2xl font-bold text-foreground tabular-nums">
+                  {totalCount}
+                </p>
+              </div>
+              <span className="inline-flex size-9 items-center justify-center rounded-xl bg-[#4A1D96] text-white shadow-2xs">
+                <FolderKanban className="size-4" />
+              </span>
+            </div>
+
+            {/* Pending Tasks */}
+            <div className="flex items-center justify-between rounded-2xl border border-indigo-200/80 bg-indigo-50/55 dark:border-indigo-900/50 dark:bg-indigo-950/20 p-3.5">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                  Pending
+                </p>
+                <p className="mt-1 text-2xl font-bold text-foreground tabular-nums">
+                  {pendingCount}
+                </p>
+              </div>
+              <span className="inline-flex size-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-2xs">
+                <Circle className="size-4" />
+              </span>
+            </div>
+
+            {/* In Progress Tasks */}
+            <div className="flex items-center justify-between rounded-2xl border border-amber-200/80 bg-amber-50/55 dark:border-amber-900/50 dark:bg-amber-950/20 p-3.5">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                  In Progress
+                </p>
+                <p className="mt-1 text-2xl font-bold text-foreground tabular-nums">
+                  {inProgressCount}
+                </p>
+              </div>
+              <span className="inline-flex size-9 items-center justify-center rounded-xl bg-amber-500 text-white shadow-2xs">
+                <Clock className="size-4" />
+              </span>
+            </div>
+
+            {/* Completed Tasks */}
+            <div className="flex items-center justify-between rounded-2xl border border-emerald-200/80 bg-emerald-50/55 dark:border-emerald-900/50 dark:bg-emerald-950/20 p-3.5">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                  Completed
+                </p>
+                <p className="mt-1 text-2xl font-bold text-foreground tabular-nums">
+                  {completedCount}
+                </p>
+              </div>
+              <span className="inline-flex size-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-2xs">
+                <CheckCircle2 className="size-4" />
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Main Workspace Split Layout */}
         <div className="flex flex-col lg:flex-row gap-4 items-start">
@@ -979,14 +1046,11 @@ const TaskManager: React.FC = () => {
                             selectedProject?.name ||
                             "Untitled Project"}
                         </h2>
-                        <Badge
-                          variant="secondary"
-                          className="text-[11px] font-semibold"
-                        >
+                        <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
                           {completionPct}% complete
-                        </Badge>
+                        </span>
                         {overdueCount > 0 && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 px-2 py-0.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
                             <AlertCircle className="size-3" />
                             {overdueCount} overdue
                           </span>
@@ -995,7 +1059,7 @@ const TaskManager: React.FC = () => {
 
                       <div className="flex items-center gap-3 flex-wrap text-xs text-muted-foreground">
                         <span className="inline-flex items-center gap-1">
-                          <Calendar className="size-3.5" />
+                          <Calendar className="size-3.5 text-[#4A1D96]" />
                           Target:{" "}
                           <strong className="font-medium text-foreground">
                             {formatFullDate(getTaskDate(selectedProject))}
@@ -1003,14 +1067,17 @@ const TaskManager: React.FC = () => {
                         </span>
                         <span>·</span>
                         <span>
-                          <strong className="font-medium text-foreground">
-                            {completedCount}
+                          <strong className="font-medium text-emerald-600 dark:text-emerald-400">
+                            {completedCount} done
                           </strong>{" "}
-                          of{" "}
-                          <strong className="font-medium text-foreground">
-                            {totalCount}
+                          ·{" "}
+                          <strong className="font-medium text-amber-600 dark:text-amber-400">
+                            {inProgressCount} in progress
                           </strong>{" "}
-                          tasks done ({inProgressCount} in progress)
+                          ·{" "}
+                          <strong className="font-medium text-indigo-600 dark:text-indigo-400">
+                            {pendingCount} pending
+                          </strong>
                         </span>
                       </div>
                     </div>
@@ -1026,6 +1093,9 @@ const TaskManager: React.FC = () => {
                                 person,
                                 employees
                               );
+                              const avatarColor = getAvatarColorClass(
+                                resolved.name || resolved.id
+                              );
                               return (
                                 <Tooltip key={`${resolved.id}-${i}`}>
                                   <TooltipTrigger asChild>
@@ -1033,7 +1103,9 @@ const TaskManager: React.FC = () => {
                                       size="sm"
                                       className="size-6 ring-2 ring-card"
                                     >
-                                      <AvatarFallback className="bg-[#4A1D96]/15 text-[#4A1D96] dark:bg-[#4A1D96]/30 dark:text-purple-200 text-[10px] font-semibold">
+                                      <AvatarFallback
+                                        className={`${avatarColor} text-[10px] font-semibold`}
+                                      >
                                         {resolved.initials}
                                       </AvatarFallback>
                                     </Avatar>
@@ -1122,18 +1194,24 @@ const TaskManager: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Flat solid completion progress bar */}
+                  {/* Segmented flat solid progress bar (Emerald Completed + Amber In Progress + Indigo Pending) */}
                   <div
                     role="progressbar"
                     aria-valuenow={completionPct}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-label="Project completion progress"
-                    className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                    className="flex h-2 w-full overflow-hidden rounded-full bg-indigo-100 dark:bg-indigo-950/60"
                   >
                     <div
-                      className="h-full bg-[#4A1D96] transition-all duration-200 ease-out"
+                      className="h-full bg-emerald-500 transition-all duration-200 ease-out"
                       style={{ width: `${completionPct}%` }}
+                      title={`Completed: ${completionPct}%`}
+                    />
+                    <div
+                      className="h-full bg-amber-500 transition-all duration-200 ease-out"
+                      style={{ width: `${inProgressPct}%` }}
+                      title={`In Progress: ${inProgressPct}%`}
                     />
                   </div>
                 </div>
@@ -1307,7 +1385,7 @@ const TaskManager: React.FC = () => {
                       aria-pressed={viewMode === "board"}
                       className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all ${
                         viewMode === "board"
-                          ? "bg-card text-foreground shadow-2xs"
+                          ? "bg-[#4A1D96] text-white shadow-2xs"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
@@ -1320,7 +1398,7 @@ const TaskManager: React.FC = () => {
                       aria-pressed={viewMode === "list"}
                       className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all ${
                         viewMode === "list"
-                          ? "bg-card text-foreground shadow-2xs"
+                          ? "bg-[#4A1D96] text-white shadow-2xs"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >

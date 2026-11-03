@@ -32,10 +32,12 @@ import {
 } from "@/components/ui/tooltip";
 import {
   COLUMNS,
+  COLUMN_THEMES,
   type ColumnKey,
   type SortField,
   type TaskStatus,
   getAssignees,
+  getAvatarColorClass,
   getComments,
   getTaskId,
   mapTaskToColumnKey,
@@ -194,7 +196,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
       <div className="relative space-y-3">
         <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-2xs">
           {/* Table Column Header */}
-          <div className="grid grid-cols-[auto_1fr_auto] sm:grid-cols-[auto_minmax(200px,1fr)_120px_130px_110px_40px] items-center gap-3 border-b border-border bg-muted/40 px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <div className="grid grid-cols-[auto_1fr_auto] sm:grid-cols-[auto_minmax(200px,1fr)_130px_130px_110px_40px] items-center gap-3 border-b border-border bg-purple-50/40 dark:bg-purple-950/20 px-3.5 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             <div className="flex items-center">
               <Checkbox
                 checked={allSelected}
@@ -260,6 +262,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
             {COLUMNS.map((col) => {
               const items = columns[col.key] || [];
               const isCollapsed = collapsedGroups[col.key];
+              const theme = COLUMN_THEMES[col.key];
               const groupSelected =
                 items.length > 0 &&
                 items.every((t) => selectedIds.has(getTaskId(t)));
@@ -267,7 +270,9 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
               return (
                 <div key={col.key} className="bg-card">
                   {/* Group Header Bar */}
-                  <div className="flex items-center justify-between gap-2 bg-muted/25 px-3.5 py-2 border-b border-border/50">
+                  <div
+                    className={`flex items-center justify-between gap-2 px-3.5 py-2 border-b border-border/50 ${theme.leftBorder} ${theme.headerBg}`}
+                  >
                     <div className="flex items-center gap-2 min-w-0">
                       <Checkbox
                         checked={groupSelected}
@@ -289,7 +294,9 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                         )}
                         <StatusIcon columnKey={col.key} className="size-3.5" />
                         <span>{col.title}</span>
-                        <span className="ml-1 rounded-full bg-muted px-1.5 py-0.2 text-[10px] font-semibold text-muted-foreground">
+                        <span
+                          className={`ml-1 rounded-full border px-1.5 py-0.2 text-[10px] font-semibold ${theme.badgeBg}`}
+                        >
                           {items.length}
                         </span>
                       </button>
@@ -299,7 +306,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                       variant="ghost"
                       size="xs"
                       onClick={() => onOpenNewTaskModal(col.status)}
-                      className="text-muted-foreground hover:text-[#4A1D96]"
+                      className={theme.quickAddBtn}
                     >
                       <Plus className="size-3" /> Add task
                     </Button>
@@ -321,6 +328,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                           const assignees = getAssignees(task);
                           const comments = getComments(task);
                           const colKey = mapTaskToColumnKey(task);
+                          const rowTheme = COLUMN_THEMES[colKey];
                           const isDone = colKey === "completed";
 
                           return (
@@ -329,7 +337,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                               onClick={() => {
                                 if (!isEditing) onSelectTask(task);
                               }}
-                              className={`group grid grid-cols-[auto_1fr_auto] sm:grid-cols-[auto_minmax(200px,1fr)_120px_130px_110px_40px] items-center gap-3 px-3.5 py-2.5 text-xs transition-colors cursor-pointer ${
+                              className={`group grid grid-cols-[auto_1fr_auto] sm:grid-cols-[auto_minmax(200px,1fr)_130px_130px_110px_40px] items-center gap-3 px-3.5 py-2.5 text-xs transition-colors cursor-pointer ${
                                 isInspectorActive
                                   ? "bg-[#4A1D96]/[0.06]"
                                   : isChecked
@@ -415,7 +423,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                                       </span>
 
                                       {comments.length > 0 && (
-                                        <span className="inline-flex items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground shrink-0">
+                                        <span className="inline-flex items-center gap-0.5 rounded bg-purple-50 text-[#4A1D96] border border-purple-200/70 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-900 px-1.5 py-0.5 text-[10px] font-medium shrink-0">
                                           <MessageSquare className="size-2.5" />
                                           {comments.length}
                                         </span>
@@ -457,7 +465,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                                   <DropdownMenuTrigger asChild>
                                     <button
                                       type="button"
-                                      className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${rowTheme.pillBg}`}
                                     >
                                       <StatusIcon
                                         columnKey={colKey}
@@ -510,6 +518,9 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                                           person,
                                           employees
                                         );
+                                        const avatarColor = getAvatarColorClass(
+                                          resolved.name || resolved.id
+                                        );
                                         return (
                                           <Tooltip key={`${resolved.id}-${i}`}>
                                             <TooltipTrigger asChild>
@@ -517,7 +528,9 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                                                 size="sm"
                                                 className="size-6 ring-2 ring-card"
                                               >
-                                                <AvatarFallback className="bg-[#4A1D96]/15 text-[#4A1D96] dark:bg-[#4A1D96]/30 dark:text-purple-200 text-[10px] font-semibold">
+                                                <AvatarFallback
+                                                  className={`${avatarColor} text-[10px] font-semibold`}
+                                                >
                                                   {resolved.initials}
                                                 </AvatarFallback>
                                               </Avatar>
@@ -684,4 +697,3 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
     </TooltipProvider>
   );
 };
-

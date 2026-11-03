@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Scanner } from "@yudiel/react-qr-scanner";
 import {
   Clock,
@@ -109,6 +110,7 @@ const Attendance = () => {
 
   const { employees, fetchEmployees } = useEmployeeStore();
   const { user, isAdmin } = useAuthStore();
+  const navigate = useNavigate();
 
   const [time, setTime] = useState(new Date());
   const [searchQuery, setSearchQuery] = useState("");
@@ -336,6 +338,8 @@ const Attendance = () => {
             }),
           );
           setSuccessMessage("Clock-in recorded successfully.");
+          navigate("/task-manager");
+          return;
         } else if (action === "clock-out") {
           setAttendancePhase("clocked_out");
           localStorage.setItem(
@@ -358,6 +362,8 @@ const Attendance = () => {
             setAttendancePhase("clocked_in");
             setLocalClockInAt(nowTime);
             setSuccessMessage("Clock-in recorded successfully.");
+          navigate("/task-manager");
+          return;
           }
         }
         setTimeout(() => setSuccessMessage(""), 3500);
@@ -374,6 +380,7 @@ const Attendance = () => {
       lastQrAction,
       localClockInAt,
       todayKey,
+      navigate,
     ],
   );
 

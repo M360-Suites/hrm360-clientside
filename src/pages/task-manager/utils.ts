@@ -30,6 +30,116 @@ export const COLUMNS: {
   },
 ];
 
+export const COLUMN_THEMES: Record<
+  ColumnKey,
+  {
+    topBorder: string;
+    leftBorder: string;
+    columnBg: string;
+    columnBorder: string;
+    headerBg: string;
+    badgeBg: string;
+    iconBg: string;
+    pillBg: string;
+    dotColor: string;
+    quickAddBtn: string;
+  }
+> = {
+  pending: {
+    topBorder: "border-t-4 border-t-indigo-500",
+    leftBorder: "border-l-4 border-l-indigo-500",
+    columnBg: "bg-indigo-50/40 dark:bg-indigo-950/15",
+    columnBorder: "border-indigo-200/75 dark:border-indigo-900/50",
+    headerBg: "bg-indigo-100/60 dark:bg-indigo-950/40",
+    badgeBg:
+      "bg-indigo-100 text-indigo-700 border-indigo-200 dark:bg-indigo-900/60 dark:text-indigo-200 dark:border-indigo-800",
+    iconBg: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400",
+    pillBg:
+      "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800",
+    dotColor: "bg-indigo-500",
+    quickAddBtn:
+      "text-indigo-700 hover:bg-indigo-100/70 dark:text-indigo-300 dark:hover:bg-indigo-900/40",
+  },
+  inProgress: {
+    topBorder: "border-t-4 border-t-amber-500",
+    leftBorder: "border-l-4 border-l-amber-500",
+    columnBg: "bg-amber-50/40 dark:bg-amber-950/15",
+    columnBorder: "border-amber-200/75 dark:border-amber-900/50",
+    headerBg: "bg-amber-100/60 dark:bg-amber-950/40",
+    badgeBg:
+      "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-900/60 dark:text-amber-200 dark:border-amber-800",
+    iconBg: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+    pillBg:
+      "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800",
+    dotColor: "bg-amber-500",
+    quickAddBtn:
+      "text-amber-800 hover:bg-amber-100/70 dark:text-amber-300 dark:hover:bg-amber-900/40",
+  },
+  completed: {
+    topBorder: "border-t-4 border-t-emerald-500",
+    leftBorder: "border-l-4 border-l-emerald-500",
+    columnBg: "bg-emerald-50/40 dark:bg-emerald-950/15",
+    columnBorder: "border-emerald-200/75 dark:border-emerald-900/50",
+    headerBg: "bg-emerald-100/60 dark:bg-emerald-950/40",
+    badgeBg:
+      "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-900/60 dark:text-emerald-200 dark:border-emerald-800",
+    iconBg: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+    pillBg:
+      "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800",
+    dotColor: "bg-emerald-500",
+    quickAddBtn:
+      "text-emerald-700 hover:bg-emerald-100/70 dark:text-emerald-300 dark:hover:bg-emerald-900/40",
+  },
+};
+
+const AVATAR_COLOR_CLASSES = [
+  "bg-purple-100 text-[#4A1D96] dark:bg-purple-900/50 dark:text-purple-200",
+  "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-200",
+  "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200",
+  "bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200",
+  "bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-200",
+  "bg-cyan-100 text-cyan-700 dark:bg-cyan-900/50 dark:text-cyan-200",
+];
+
+export const getAvatarColorClass = (seed?: string): string => {
+  const s = String(seed || "user");
+  let hash = 0;
+  for (let i = 0; i < s.length; i++) {
+    hash = (hash * 31 + s.charCodeAt(i)) % 997;
+  }
+  return AVATAR_COLOR_CLASSES[Math.abs(hash) % AVATAR_COLOR_CLASSES.length];
+};
+
+const PROJECT_DOT_CLASSES = [
+  {
+    dot: "bg-[#4A1D96]",
+    softBg: "bg-purple-50 text-[#4A1D96] border-purple-200",
+  },
+  {
+    dot: "bg-blue-600",
+    softBg: "bg-blue-50 text-blue-700 border-blue-200",
+  },
+  {
+    dot: "bg-emerald-600",
+    softBg: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  {
+    dot: "bg-amber-500",
+    softBg: "bg-amber-50 text-amber-700 border-amber-200",
+  },
+  {
+    dot: "bg-rose-500",
+    softBg: "bg-rose-50 text-rose-700 border-rose-200",
+  },
+  {
+    dot: "bg-cyan-600",
+    softBg: "bg-cyan-50 text-cyan-700 border-cyan-200",
+  },
+];
+
+export const getProjectAccent = (index: number) =>
+  PROJECT_DOT_CLASSES[Math.abs(index) % PROJECT_DOT_CLASSES.length];
+
 export const normalizeStatus = (status: string): string =>
   String(status || "")
     .trim()
@@ -154,4 +264,3 @@ export const getInitials = (name: string): string => {
 
 export const getComments = (task: any): any[] =>
   Array.isArray(task?.comments) ? task.comments : [];
-

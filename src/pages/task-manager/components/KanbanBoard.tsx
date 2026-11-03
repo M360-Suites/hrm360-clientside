@@ -15,7 +15,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -35,10 +34,12 @@ import {
 } from "@/components/ui/tooltip";
 import {
   COLUMNS,
+  COLUMN_THEMES,
   type ColumnKey,
   type TaskStatus,
   formatShortDate,
   getAssignees,
+  getAvatarColorClass,
   getComments,
   getDueUrgency,
   getTaskDate,
@@ -71,12 +72,24 @@ export const StatusIcon: React.FC<{
   className?: string;
 }> = ({ columnKey, className = "size-4" }) => {
   if (columnKey === "completed") {
-    return <CheckCircle2 className={`${className} text-emerald-600 dark:text-emerald-400 shrink-0`} />;
+    return (
+      <CheckCircle2
+        className={`${className} text-emerald-600 dark:text-emerald-400 shrink-0`}
+      />
+    );
   }
   if (columnKey === "inProgress") {
-    return <Clock className={`${className} text-amber-600 dark:text-amber-400 shrink-0`} />;
+    return (
+      <Clock
+        className={`${className} text-amber-600 dark:text-amber-400 shrink-0`}
+      />
+    );
   }
-  return <Circle className={`${className} text-slate-400 dark:text-slate-500 shrink-0`} />;
+  return (
+    <Circle
+      className={`${className} text-indigo-600 dark:text-indigo-400 shrink-0`}
+    />
+  );
 };
 
 export const DueDateBadge: React.FC<{ task: any }> = ({ task }) => {
@@ -121,7 +134,7 @@ export const DueDateBadge: React.FC<{ task: any }> = ({ task }) => {
   }
 
   return (
-    <span className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+    <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 text-sky-700 border border-sky-200/70 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-900 px-1.5 py-0.5 text-[11px] font-medium">
       <Calendar className="size-3" />
       {formatted}
     </span>
@@ -253,6 +266,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         {COLUMNS.map((col) => {
           const isActive = mobileColumn === col.key;
           const count = columns[col.key].length;
+          const theme = COLUMN_THEMES[col.key];
           return (
             <button
               key={col.key}
@@ -269,11 +283,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               <StatusIcon columnKey={col.key} className="size-3.5" />
               <span className="truncate">{col.title}</span>
               <span
-                className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
-                  isActive
-                    ? "bg-[#4A1D96]/10 text-[#4A1D96] dark:bg-[#4A1D96]/30 dark:text-purple-200"
-                    : "bg-muted text-muted-foreground"
-                }`}
+                className={`rounded-full border px-1.5 py-0.2 text-[10px] font-semibold ${theme.badgeBg}`}
               >
                 {count}
               </span>
@@ -289,6 +299,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           const isCollapsed = collapsedCols[col.key];
           const isDropTarget = dragOverColumn === col.key;
           const isMobileHidden = mobileColumn !== col.key;
+          const theme = COLUMN_THEMES[col.key];
 
           // Collapsed vertical column rail on desktop
           if (isCollapsed) {
@@ -316,10 +327,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                 }}
                 className={`${
                   isMobileHidden ? "hidden md:flex" : "flex"
-                } md:w-12 shrink-0 flex-col items-center justify-between rounded-2xl border bg-muted/30 py-3 px-1.5 transition-all ${
+                } md:w-12 shrink-0 flex-col items-center justify-between rounded-2xl border py-3 px-1.5 transition-all ${theme.topBorder} ${theme.columnBg} ${
                   isDropTarget
-                    ? "border-[#4A1D96] ring-2 ring-[#4A1D96]/20 bg-[#4A1D96]/5"
-                    : "border-border"
+                    ? "border-[#4A1D96] ring-2 ring-[#4A1D96]/20"
+                    : theme.columnBorder
                 }`}
               >
                 <div className="flex flex-col items-center gap-3">
@@ -339,18 +350,21 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                     </TooltipContent>
                   </Tooltip>
 
-                  <StatusIcon columnKey={col.key} className="size-4" />
+                  <span
+                    className={`inline-flex size-6 items-center justify-center rounded-lg ${theme.iconBg}`}
+                  >
+                    <StatusIcon columnKey={col.key} className="size-3.5" />
+                  </span>
 
-                  <Badge
-                    variant="secondary"
-                    className="px-1.5 py-0 text-[10px] font-semibold"
+                  <span
+                    className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${theme.badgeBg}`}
                   >
                     {items.length}
-                  </Badge>
+                  </span>
                 </div>
 
                 <div className="my-6 flex-1 flex items-center justify-center">
-                  <span className="text-xs font-semibold tracking-wider uppercase text-muted-foreground [writing-mode:vertical-rl] rotate-180 select-none">
+                  <span className="text-xs font-semibold tracking-wider uppercase text-foreground/80 [writing-mode:vertical-rl] rotate-180 select-none">
                     {col.title}
                   </span>
                 </div>
@@ -403,20 +417,26 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               }}
               className={`${
                 isMobileHidden ? "hidden md:flex" : "flex"
-              } flex-1 min-w-0 flex-col rounded-2xl border p-3 transition-colors ${
+              } flex-1 min-w-0 flex-col rounded-2xl border p-3 transition-colors ${theme.topBorder} ${
                 isDropTarget
-                  ? "border-[#4A1D96] bg-[#4A1D96]/[0.03] ring-2 ring-[#4A1D96]/15"
-                  : "border-border bg-muted/25"
+                  ? "border-[#4A1D96] bg-[#4A1D96]/[0.04] ring-2 ring-[#4A1D96]/15"
+                  : `${theme.columnBorder} ${theme.columnBg}`
               }`}
             >
               {/* Column Header */}
-              <div className="flex items-center justify-between gap-2 pb-3 mb-2 border-b border-border/70 px-1">
+              <div className="flex items-center justify-between gap-2 pb-3 mb-2.5 border-b border-border/70 px-1">
                 <div className="flex items-center gap-2 min-w-0">
-                  <StatusIcon columnKey={col.key} className="size-4" />
+                  <span
+                    className={`inline-flex size-6 items-center justify-center rounded-lg shrink-0 ${theme.iconBg}`}
+                  >
+                    <StatusIcon columnKey={col.key} className="size-3.5" />
+                  </span>
                   <h4 className="text-xs font-semibold text-foreground truncate">
                     {col.title}
                   </h4>
-                  <span className="inline-flex items-center justify-center rounded-full bg-background border border-border px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                  <span
+                    className={`inline-flex items-center justify-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${theme.badgeBg}`}
+                  >
                     {items.length}
                   </span>
                 </div>
@@ -434,7 +454,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                           }))
                         }
                         aria-label={`Quick add task to ${col.title}`}
-                        className="text-muted-foreground hover:text-foreground"
+                        className={theme.quickAddBtn}
                       >
                         <Plus className="size-3.5" />
                       </Button>
@@ -462,11 +482,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               {/* Column Cards List */}
               <div className="flex-1 space-y-2.5 overflow-y-auto pr-0.5">
                 {items.length === 0 && !quickAddOpen[col.key] ? (
-                  <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-background/50 px-4 py-8 text-center">
-                    <StatusIcon
-                      columnKey={col.key}
-                      className="size-5 opacity-40 mb-2"
-                    />
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-card/70 px-4 py-8 text-center">
+                    <span
+                      className={`inline-flex size-8 items-center justify-center rounded-xl mb-2 ${theme.iconBg}`}
+                    >
+                      <StatusIcon columnKey={col.key} className="size-4" />
+                    </span>
                     <p className="text-xs font-medium text-foreground">
                       No {col.title.toLowerCase()} tasks
                     </p>
@@ -546,7 +567,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                             }
                           }
                         }}
-                        className={`group relative rounded-xl border bg-card p-3.5 text-left transition-all cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A1D96] ${
+                        className={`group relative rounded-xl border bg-card p-3.5 text-left transition-all cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A1D96] ${theme.leftBorder} ${
                           isDragged
                             ? "opacity-40 scale-[0.98]"
                             : "opacity-100"
@@ -568,11 +589,11 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                                 type="button"
                                 onClick={(e) => e.stopPropagation()}
                                 aria-label="Change task status"
-                                className="mt-0.5 rounded-full p-0.5 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className={`mt-0.5 rounded-md p-1 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${theme.iconBg}`}
                               >
                                 <StatusIcon
                                   columnKey={col.key}
-                                  className="size-4"
+                                  className="size-3.5"
                                 />
                               </button>
                             </DropdownMenuTrigger>
@@ -677,7 +698,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
 
                         {/* Optional Description snippet */}
                         {task?.description && (
-                          <p className="mt-1.5 pl-6 text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
+                          <p className="mt-1.5 pl-7 text-[11px] text-muted-foreground line-clamp-2 leading-relaxed">
                             {task.description}
                           </p>
                         )}
@@ -689,7 +710,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
 
                             {comments.length > 0 && (
                               <span
-                                className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+                                className="inline-flex items-center gap-1 rounded-md bg-purple-50 text-[#4A1D96] border border-purple-200/70 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-900 px-1.5 py-0.5 text-[11px] font-medium"
                                 title={`${comments.length} comment${comments.length === 1 ? "" : "s"}`}
                               >
                                 <MessageSquare className="size-3" />
@@ -701,29 +722,36 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                           {/* Assignees */}
                           {assignees.length > 0 ? (
                             <div className="flex -space-x-1.5 overflow-hidden shrink-0">
-                              {assignees.slice(0, 3).map((person: any, i: number) => {
-                                const resolved = resolvePerson(
-                                  person,
-                                  employees
-                                );
-                                return (
-                                  <Tooltip key={`${resolved.id}-${i}`}>
-                                    <TooltipTrigger asChild>
-                                      <Avatar
-                                        size="sm"
-                                        className="size-6 ring-2 ring-card"
-                                      >
-                                        <AvatarFallback className="bg-[#4A1D96]/15 text-[#4A1D96] dark:bg-[#4A1D96]/30 dark:text-purple-200 text-[10px] font-semibold">
-                                          {resolved.initials}
-                                        </AvatarFallback>
-                                      </Avatar>
-                                    </TooltipTrigger>
-                                    <TooltipContent>
-                                      {resolved.name}
-                                    </TooltipContent>
-                                  </Tooltip>
-                                );
-                              })}
+                              {assignees
+                                .slice(0, 3)
+                                .map((person: any, i: number) => {
+                                  const resolved = resolvePerson(
+                                    person,
+                                    employees
+                                  );
+                                  const avatarColor = getAvatarColorClass(
+                                    resolved.name || resolved.id
+                                  );
+                                  return (
+                                    <Tooltip key={`${resolved.id}-${i}`}>
+                                      <TooltipTrigger asChild>
+                                        <Avatar
+                                          size="sm"
+                                          className="size-6 ring-2 ring-card"
+                                        >
+                                          <AvatarFallback
+                                            className={`${avatarColor} text-[10px] font-semibold`}
+                                          >
+                                            {resolved.initials}
+                                          </AvatarFallback>
+                                        </Avatar>
+                                      </TooltipTrigger>
+                                      <TooltipContent>
+                                        {resolved.name}
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  );
+                                })}
                               {assignees.length > 3 && (
                                 <Avatar
                                   size="sm"
@@ -822,7 +850,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                     onClick={() =>
                       setQuickAddOpen((prev) => ({ ...prev, [col.key]: true }))
                     }
-                    className="flex w-full items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-background/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className={`flex w-full items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${theme.quickAddBtn}`}
                   >
                     <Plus className="size-3.5" /> Add task
                   </button>
@@ -835,4 +863,3 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     </TooltipProvider>
   );
 };
-

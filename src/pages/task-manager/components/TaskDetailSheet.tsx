@@ -38,9 +38,11 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import {
   COLUMNS,
+  COLUMN_THEMES,
   type TaskStatus,
   formatFullDate,
   getAssignees,
+  getAvatarColorClass,
   getComments,
   getInitials,
   getTaskDate,
@@ -116,6 +118,7 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
   if (!task) return null;
 
   const colKey = mapTaskToColumnKey(task);
+  const theme = COLUMN_THEMES[colKey];
   const statusLabel = mapTaskToStatusLabel(task);
   const assignees = getAssignees(task);
   const comments = getComments(task);
@@ -195,7 +198,7 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent
           side="right"
-          className="w-full sm:max-w-lg p-0 flex flex-col bg-card border-l border-border overflow-hidden"
+          className={`w-full sm:max-w-lg p-0 flex flex-col bg-card border-l border-border overflow-hidden ${theme.topBorder}`}
         >
           {/* Top Action Bar */}
           <SheetHeader className="border-b border-border px-5 py-3.5 pr-12 flex flex-row items-center justify-between gap-2 space-y-0">
@@ -204,7 +207,7 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${theme.pillBg}`}
                   >
                     <StatusIcon columnKey={colKey} className="size-3.5" />
                     <span>{statusLabel}</span>
@@ -334,13 +337,13 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
             </div>
 
             {/* Metadata Grid: Due Date & Assignees */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-border bg-muted/20 p-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-purple-200/60 dark:border-purple-900/40 bg-purple-50/30 dark:bg-purple-950/15 p-3.5">
               <div>
                 <label
                   htmlFor="inspector-due-date"
                   className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5"
                 >
-                  <Calendar className="size-3.5" /> Due Date
+                  <Calendar className="size-3.5 text-[#4A1D96]" /> Due Date
                 </label>
                 <Input
                   id="inspector-due-date"
@@ -353,7 +356,8 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
 
               <div>
                 <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
-                  <Users className="size-3.5" /> Assignees ({assignees.length})
+                  <Users className="size-3.5 text-[#4A1D96]" /> Assignees (
+                  {assignees.length})
                 </span>
                 {assignees.length === 0 ? (
                   <p className="text-xs text-muted-foreground py-1">
@@ -363,13 +367,18 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
                   <div className="flex flex-wrap gap-1.5">
                     {assignees.map((person: any, i: number) => {
                       const resolved = resolvePerson(person, employees);
+                      const avatarColor = getAvatarColorClass(
+                        resolved.name || resolved.id
+                      );
                       return (
                         <span
                           key={`${resolved.id}-${i}`}
                           className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-foreground"
                         >
                           <Avatar size="sm" className="size-4">
-                            <AvatarFallback className="bg-[#4A1D96]/15 text-[#4A1D96] text-[9px] font-bold">
+                            <AvatarFallback
+                              className={`${avatarColor} text-[9px] font-bold`}
+                            >
                               {resolved.initials}
                             </AvatarFallback>
                           </Avatar>
@@ -393,7 +402,7 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
                     Activity & Comments
                   </h3>
                 </div>
-                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                <span className="rounded-full bg-purple-100 text-[#4A1D96] dark:bg-purple-950/60 dark:text-purple-300 px-2 py-0.5 text-[11px] font-semibold">
                   {comments.length}
                 </span>
               </div>
@@ -431,6 +440,7 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
                         String(authorId) === String(currentUserId));
                     const body = c?.comment || c?.text || c?.message || "";
                     const createdAt = c?.createdAt || c?.date;
+                    const avatarColor = getAvatarColorClass(authorName);
 
                     return (
                       <div
@@ -440,7 +450,9 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
                             <Avatar size="sm" className="size-5">
-                              <AvatarFallback className="bg-[#4A1D96]/15 text-[#4A1D96] text-[9px] font-bold">
+                              <AvatarFallback
+                                className={`${avatarColor} text-[9px] font-bold`}
+                              >
                                 {getInitials(authorName)}
                               </AvatarFallback>
                             </Avatar>
@@ -493,6 +505,7 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
                 {filteredMentions.map((emp: any) => {
                   const empId = emp?._id || emp?.id;
                   const empName = emp?.name || emp?.email || "Employee";
+                  const avatarColor = getAvatarColorClass(empName);
                   return (
                     <button
                       key={empId}
@@ -501,7 +514,9 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
                       className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-muted transition-colors"
                     >
                       <Avatar size="sm" className="size-5">
-                        <AvatarFallback className="bg-[#4A1D96]/15 text-[#4A1D96] text-[9px] font-bold">
+                        <AvatarFallback
+                          className={`${avatarColor} text-[9px] font-bold`}
+                        >
                           {getInitials(empName)}
                         </AvatarFallback>
                       </Avatar>
@@ -597,4 +612,3 @@ export const TaskDetailSheet: React.FC<TaskDetailSheetProps> = ({
     </>
   );
 };
-

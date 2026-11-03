@@ -26,7 +26,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { getAssignees, getProjectId } from "../utils";
+import { getAssignees, getProjectAccent, getProjectId } from "../utils";
 
 interface ProjectSidebarProps {
   projects: any[];
@@ -99,16 +99,17 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
               const isActive = pid === selectedId;
               const title =
                 project?.title || project?.name || "Untitled Project";
+              const accent = getProjectAccent(idx);
               return (
                 <Tooltip key={pid}>
                   <TooltipTrigger asChild>
                     <button
                       type="button"
                       onClick={() => onSelectProject(project)}
-                      className={`size-8 rounded-lg text-xs font-semibold flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      className={`size-8 rounded-lg text-xs font-semibold flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring border ${
                         isActive
-                          ? "bg-[#4A1D96] text-white"
-                          : "bg-muted/60 text-foreground hover:bg-muted"
+                          ? "bg-[#4A1D96] text-white border-[#4A1D96]"
+                          : `${accent.softBg} hover:opacity-90`
                       }`}
                       aria-label={title}
                     >
@@ -148,11 +149,13 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between gap-2 mb-3 px-1">
         <div className="flex items-center gap-2 min-w-0">
-          <FolderKanban className="size-4 text-[#4A1D96] shrink-0" />
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground truncate">
+          <span className="inline-flex size-6 items-center justify-center rounded-lg bg-purple-100 text-[#4A1D96] dark:bg-purple-950/60 dark:text-purple-300 shrink-0">
+            <FolderKanban className="size-3.5" />
+          </span>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-foreground truncate">
             Projects
           </h3>
-          <span className="inline-flex items-center justify-center rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+          <span className="inline-flex items-center justify-center rounded-full bg-purple-100 text-[#4A1D96] dark:bg-purple-950/60 dark:text-purple-300 px-1.5 py-0.5 text-[10px] font-semibold">
             {projects.length}
           </span>
         </div>
@@ -223,12 +226,13 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
         <div
           role="listbox"
           aria-label="Project list"
-          className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1 lg:overflow-visible lg:pb-0 ios-scroll"
+          className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1.5 lg:overflow-visible lg:pb-0 ios-scroll"
         >
           {projects.map((project: any, idx: number) => {
             const projectId = getProjectId(project) || String(idx);
             const isActive = projectId === selectedId;
             const assignees = getAssignees(project);
+            const accent = getProjectAccent(idx);
             const isDragTarget =
               dragOverIdx === idx && draggedIdx !== null && draggedIdx !== idx;
 
@@ -277,7 +281,7 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
                     ? "border-[#4A1D96] ring-2 ring-[#4A1D96]/20"
                     : isActive
                       ? "bg-[#4A1D96] text-white border-[#4A1D96] shadow-2xs"
-                      : "bg-background border-transparent hover:border-border hover:bg-muted/60 text-foreground"
+                      : "bg-background border-border/60 hover:border-border hover:bg-muted/60 text-foreground"
                 }`}
               >
                 <span
@@ -296,11 +300,18 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
                   onClick={() => onSelectProject(project)}
                   className="min-w-0 flex-1 text-left px-2 py-2 focus-visible:outline-none"
                 >
-                  <span className="block font-medium truncate leading-snug">
-                    {project?.title || project?.name || "Untitled Project"}
-                  </span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={`size-2 rounded-full shrink-0 ${
+                        isActive ? "bg-emerald-300" : accent.dot
+                      }`}
+                    />
+                    <span className="block font-medium truncate leading-snug">
+                      {project?.title || project?.name || "Untitled Project"}
+                    </span>
+                  </div>
                   <span
-                    className={`mt-0.5 flex items-center gap-1 text-[10px] ${
+                    className={`mt-0.5 pl-4 flex items-center gap-1 text-[10px] ${
                       isActive ? "text-white/75" : "text-muted-foreground"
                     }`}
                   >
@@ -366,7 +377,7 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
         <button
           type="button"
           onClick={onCreateProject}
-          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#4A1D96]/35 py-2 text-xs font-medium text-[#4A1D96] transition-colors hover:bg-[#4A1D96]/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#4A1D96]/35 bg-purple-50/50 dark:bg-purple-950/20 py-2 text-xs font-semibold text-[#4A1D96] dark:text-purple-300 transition-colors hover:bg-purple-100/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Plus className="size-3.5" /> New project
         </button>
@@ -374,4 +385,3 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
     </aside>
   );
 };
-
