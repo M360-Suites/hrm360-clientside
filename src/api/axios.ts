@@ -47,6 +47,7 @@ const clearSession = () => {
 	removeCookie("refreshToken");
 	removeCookie("user");
 	removeCookie("orgId");
+	removeCookie("isOnboarded");
 	removeCookie("resetToken");
 };
 
@@ -87,28 +88,23 @@ api.interceptors.response.use(
 			};
 
 		const status = error.response?.status;
-		const message = error.response?.data?.message || "";
+		const url = originalRequest?.url || "";
+		const isPublicAuthRoute = publicAuthRoutes.some((route) =>
+			url.startsWith(route),
+		);
 
-		const isExpiredToken =
-			status === 401 &&
-			typeof message === "string" &&
-			message.toLowerCase().includes("token has expired");
-
-		if (!isExpiredToken || originalRequest._retry) {
+		if (status !== 401 || isPublicAuthRoute || originalRequest?._retry) {
 			console.error("API Error:", {
 				status,
 				url: error.config?.url,
 				message: error.response?.data,
 			});
 
-			if (status === 401) {
-				removeCookie("token");
-				removeCookie("refreshToken");
-				removeCookie("user");
-				removeCookie("orgId");
-				removeCookie("isOnboarded");
-				removeCookie("resetToken");
-				window.location.href = "/login";
+			if (status === 401 && !isPublicAuthRoute && originalRequest?._retry) {
+				clearSession();
+				if (window.location.pathname !== "/login") {
+					window.location.href = "/login";
+				}
 			}
 
 			return Promise.reject(error);
@@ -140,8 +136,6 @@ api.interceptors.response.use(
 				},
 			);
 
-
-
 			const responseData =
 				refreshResponse.data?.data || refreshResponse.data;
 
@@ -150,6 +144,10 @@ api.interceptors.response.use(
 				responseData?.token ||
 				responseData?.access_token;
 
+			const newRefreshToken =
+				responseData?.refreshToken ||
+				responseData?.refresh_token;
+
 			if (!newAccessToken) {
 				throw new Error(
 					"Refresh successful, but no access token was returned.",
@@ -157,6 +155,9 @@ api.interceptors.response.use(
 			}
 
 			setCookie("token", newAccessToken);
+			if (newRefreshToken) {
+				setCookie("refreshToken", newRefreshToken);
+			}
 
 			processQueue(null, newAccessToken);
 
@@ -167,7 +168,9 @@ api.interceptors.response.use(
 			processQueue(refreshError, null);
 			clearSession();
 
-			window.location.href = "/login";
+			if (window.location.pathname !== "/login") {
+				window.location.href = "/login";
+			}
 
 			return Promise.reject(refreshError);
 		} finally {

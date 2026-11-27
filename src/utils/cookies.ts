@@ -2,14 +2,17 @@ import Cookies from "js-cookie";
 
 const isProduction = window.location.protocol === "https:";
 
-const COOKIE_OPTIONS = {
-  expires: 7,
-  secure: isProduction,
-  sameSite: "strict" as const,
-};
+const DEFAULT_COOKIE_DAYS = 30;
 
-export const setCookie = (key: string, value: string) => {
-  Cookies.set(key, value, COOKIE_OPTIONS);
+const getCookieOptions = (days: number = DEFAULT_COOKIE_DAYS): Cookies.CookieAttributes => ({
+  expires: days,
+  path: "/",
+  secure: isProduction,
+  sameSite: "lax",
+});
+
+export const setCookie = (key: string, value: string, days: number = DEFAULT_COOKIE_DAYS) => {
+  Cookies.set(key, value, getCookieOptions(days));
 };
 
 export const getCookie = (key: string) => {
@@ -17,5 +20,5 @@ export const getCookie = (key: string) => {
 };
 
 export const removeCookie = (key: string) => {
-  Cookies.remove(key);
+  Cookies.remove(key, { path: "/" });
 };

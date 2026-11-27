@@ -143,6 +143,29 @@ const isAdminUser = (user: any) => {
 	);
 };
 
+const persistUserCookie = (user: any) => {
+	const serialized = JSON.stringify(user);
+	if (serialized.length <= 3500) {
+		setCookie("user", serialized);
+		return;
+	}
+	// Keep essential fields so browser never silently drops an oversized (>4KB) cookie
+	const compactUser = {
+		_id: user?._id,
+		id: user?.id,
+		userId: user?.userId,
+		name: user?.name,
+		email: user?.email,
+		role: user?.role,
+		orgId: user?.orgId,
+		organizationId: user?.organizationId,
+		isOnboarded: user?.isOnboarded,
+		isAdmin: user?.isAdmin,
+		companyName: user?.companyName,
+	};
+	setCookie("user", JSON.stringify(compactUser));
+};
+
 const initialUser = safeParse(getCookie("user"));
 
 export const useAuthStore = create<AuthState>((set) => ({
@@ -165,7 +188,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 			isAdmin,
 		};
 
-		setCookie("user", JSON.stringify(updatedUser));
+		persistUserCookie(updatedUser);
 
 		if (orgId) setCookie("orgId", orgId);
 		setCookie("isOnboarded", String(isOnboarded));
@@ -242,7 +265,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 				isAdmin,
 			};
 
-			setCookie("user", JSON.stringify(updatedUser));
+			persistUserCookie(updatedUser);
 
 			if (orgId) {
 				setCookie("orgId", orgId);

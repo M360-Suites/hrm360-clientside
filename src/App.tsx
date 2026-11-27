@@ -40,18 +40,24 @@ import PwaInstallPrompt from "./components/PwaInstallPrompt";
 import LandingPage from "./pages/landing/LandingPage";
 import Grievances from "./pages/grievance/Grievances";
 import Exit from "./pages/exit/Exit";
+import Documents from "./pages/documents/Documents";
 
 const isValidToken = (token: string | null) => {
 	if (!token) return false;
-	const parts = token.split('.');
-	if (parts.length !== 3) return false;
-	try {
-		const payload = JSON.parse(atob(parts[1]));
-		if (payload.exp && payload.exp * 1000 < Date.now()) return false;
-		return true;
-	} catch {
-		return false;
+	const trimmed = token.trim();
+	if (!trimmed || trimmed === "undefined" || trimmed === "null") return false;
+	const parts = trimmed.split(".");
+	if (parts.length === 3) {
+		try {
+			const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+			const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+			JSON.parse(atob(padded));
+			return true;
+		} catch {
+			return false;
+		}
 	}
+	return true;
 };
 
 const RequireAuth = () => {
@@ -160,12 +166,7 @@ const App = () => {
 						<Route path='/announcement' element={<Announcement />} />
 						<Route path='/announcements' element={<Announcement />} />
 
-						<Route
-							path='/documents'
-							element={
-								<div className='p-8'>Documents Page Placeholder</div>
-							}
-						/>
+						<Route path='/documents' element={<Documents />} />
 					</Route>
 				</Route>
 

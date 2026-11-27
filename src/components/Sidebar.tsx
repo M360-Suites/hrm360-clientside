@@ -18,7 +18,7 @@ import {
 	Settings,
 	Scale,
 	LogOut,
-	// FileText,
+	FileText,
 	X,
 } from "lucide-react";
 import { useOrgStore } from "../store/useOrgStore";
@@ -41,8 +41,8 @@ const navItems = [
 	// { icon: CheckCircle2, label: "Confirmation", path: "/confirmation" },
 	{ icon: LogOut, label: "Exit", path: "/exit" },
 	{ icon: Megaphone, label: "Announcement", path: "/announcement" },
+	{ icon: FileText, label: "Documents", path: "/documents" },
 	{ icon: Settings, label: "Settings", path: "/settings" },
-	// { icon: FileText, label: "Documents", path: "/documents" },
 ];
 
 import { getCookie } from "../utils/cookies";
@@ -107,6 +107,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
 					{navItems
 						.filter((item) => {
 							if (item.path === "/probation") return canManageProbation;
+							if (item.path === "/documents") return canManageProbation;
 							if (isAdmin) return true;
 							return [
 								"/dashboard",
