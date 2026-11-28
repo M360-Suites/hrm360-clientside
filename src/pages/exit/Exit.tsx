@@ -3,6 +3,7 @@ import { LogOut, Plus, Search, Loader2, Calendar, FileText, CheckCircle2, Clock3
 import { useExitStore } from "../../store/useExitStore";
 import type { ExitRequest } from "../../store/useExitStore";
 import { useAuthStore } from "../../store/useAuthStore";
+import { isHrOrAdminUser } from "../../utils/auth";
 import { useEmployeeStore } from "../../store/useEmployeeStore";
 
 const statuses = ["All", "Pending", "Approved", "Terminated", "In Progress", "Completed"];
@@ -57,8 +58,7 @@ export default function Exit() {
     hrNote: "",
   });
 
-  const role = String(user?.role || "").trim().toLowerCase();
-  const canManageExit = isAdmin || ["admin", "owner", "super_admin", "hr", "hr_staff", "human resources"].includes(role);
+  const canManageExit = isAdmin || isHrOrAdminUser(user);
 
   useEffect(() => {
     if (canManageExit) {

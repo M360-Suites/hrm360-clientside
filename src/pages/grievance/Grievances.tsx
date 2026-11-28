@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { useAuthStore } from "../../store/useAuthStore";
+import { isHrOrAdminUser } from "../../utils/auth";
 import { useGrievanceStore } from "../../store/useGrievanceStore";
 import { TrendingUp, CheckCircle2, Clock, Plus, Loader2 } from "lucide-react";
 import { GrievanceCard } from "./components/GrievanceCard";
 import { FileGrievanceModal } from "./components/FileGrievanceModal";
 
 export default function Grievances() {
-	const { user } = useAuthStore();
-	const isAdmin = user?.role === "admin" || user?.role === "hr_staff";
+	const { user, isAdmin: isStoreAdmin } = useAuthStore();
+	const isAdmin = isStoreAdmin || isHrOrAdminUser(user);
 	
 	const {
 		grievances,

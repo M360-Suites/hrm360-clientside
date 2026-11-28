@@ -10,7 +10,7 @@ interface TopbarProps {
 const Topbar = ({ onMenuClick }: TopbarProps) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, logout } = useAuthStore();
+  const { user, isAdmin, logout } = useAuthStore();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -61,7 +61,7 @@ const Topbar = ({ onMenuClick }: TopbarProps) => {
           >
             <div className="text-right hidden md:block">
               <p className="text-sm font-bold text-gray-900 leading-tight">{user?.name || "User"}</p>
-              <p className="text-[10px] font-bold text-[#4A1D96] uppercase tracking-wider">{user?.role || "Administrator"}</p>
+              <p className="text-[10px] font-bold text-[#4A1D96] uppercase tracking-wider">{user?.role || (isAdmin ? "Administrator" : "Member")}</p>
             </div>
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#4A1D96] overflow-hidden shadow-xs shadow-indigo-500/5">
               {user?.image

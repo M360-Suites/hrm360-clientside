@@ -6,6 +6,8 @@ import {
 	Outlet,
 } from "react-router-dom";
 import { getCookie } from "./utils/cookies";
+import { hasCompletedOnboarding, isValidToken } from "./utils/auth";
+import { useAuthStore } from "./store/useAuthStore";
 
 import AuthLayout from "./layouts/AuthLayout";
 import DashboardLayout from "./layouts/DashboardLayout";
@@ -41,24 +43,7 @@ import LandingPage from "./pages/landing/LandingPage";
 import Grievances from "./pages/grievance/Grievances";
 import Exit from "./pages/exit/Exit";
 import Documents from "./pages/documents/Documents";
-
-const isValidToken = (token: string | null) => {
-	if (!token) return false;
-	const trimmed = token.trim();
-	if (!trimmed || trimmed === "undefined" || trimmed === "null") return false;
-	const parts = trimmed.split(".");
-	if (parts.length === 3) {
-		try {
-			const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-			const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
-			JSON.parse(atob(padded));
-			return true;
-		} catch {
-			return false;
-		}
-	}
-	return true;
-};
+import Tickets from "./pages/tickets/Tickets";
 
 const RequireAuth = () => {
 	const token = getCookie("token");
@@ -72,14 +57,13 @@ const RequireAuth = () => {
 
 const RequireOrganization = () => {
 	const token = getCookie("token");
-	const orgId = getCookie("orgId");
-	const isOnboarded = getCookie("isOnboarded") === "true";
+	const user = useAuthStore((state) => state.user);
 
 	if (!isValidToken(token)) {
 		return <Navigate to='/login' replace />;
 	}
 
-	if (!orgId || !isOnboarded) {
+	if (!hasCompletedOnboarding(user)) {
 		return <Navigate to='/onboarding' replace />;
 	}
 
@@ -88,18 +72,17 @@ const RequireOrganization = () => {
 
 const RedirectIfAuthenticated = () => {
 	const token = getCookie("token");
-	const orgId = getCookie("orgId");
-	const isOnboarded = getCookie("isOnboarded") === "true";
+	const user = useAuthStore((state) => state.user);
 
-	if (isValidToken(token) && orgId && isOnboarded) {
+	if (!isValidToken(token)) {
+		return <Outlet />;
+	}
+
+	if (hasCompletedOnboarding(user)) {
 		return <Navigate to='/dashboard' replace />;
 	}
 
-	if (isValidToken(token) && (!orgId || !isOnboarded)) {
-		return <Navigate to='/onboarding' replace />;
-	}
-
-	return <Outlet />;
+	return <Navigate to='/onboarding' replace />;
 };
 
 const App = () => {
@@ -167,6 +150,7 @@ const App = () => {
 						<Route path='/announcements' element={<Announcement />} />
 
 						<Route path='/documents' element={<Documents />} />
+						<Route path='/tickets' element={<Tickets />} />
 					</Route>
 				</Route>
 

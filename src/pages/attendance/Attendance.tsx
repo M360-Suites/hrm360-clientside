@@ -17,7 +17,10 @@ import {
   Download,
 } from "lucide-react";
 import { useAuthStore } from "../../store/useAuthStore";
-import { useAttendanceStore } from "../../store/useAttendanceStore";
+import {
+  parseAndValidateQrPayload,
+  useAttendanceStore,
+} from "../../store/useAttendanceStore";
 import { useEmployeeStore } from "../../store/useEmployeeStore";
 
 const formatTime = (date: Date) =>
@@ -106,7 +109,6 @@ const Attendance = () => {
     setQrInput,
     qrInput,
   } = useAttendanceStore();
-  // console.log("location:", location);
 
   const { employees, fetchEmployees } = useEmployeeStore();
   const { user, isAdmin } = useAuthStore();
@@ -287,31 +289,33 @@ const Attendance = () => {
       location: { latitude: number | null; longitude: number | null } | null;
     }) => {
       const qrData = payload ?? { qrCode: qrInput, location: location ?? null };
-      console.log("Submitting QR data:", qrData);
 
       // validate location before proceeding
       if (
         !qrData.location ||
         typeof qrData.location.latitude !== "number" ||
-        typeof qrData.location.longitude !== "number"
+        typeof qrData.location.longitude !== "number" ||
+        !Number.isFinite(qrData.location.latitude) ||
+        !Number.isFinite(qrData.location.longitude)
       ) {
         setScanMessage(
           "Location data is required for attendance. Please allow location access and try again.",
         );
-        return; // ensure we don't call clockWithQr with nullable values
+        return;
       }
 
-      if (!qrData.qrCode || typeof qrData.qrCode !== "string") {
-        setScanMessage("Please scan or paste a valid QR code.");
+      const qrValidation = parseAndValidateQrPayload(qrData.qrCode);
+      if (!qrValidation.valid) {
+        setScanMessage(qrValidation.message);
         return;
       }
 
       // build a payload with non-null latitude/longitude (we validated above)
       const payloadToSend = {
-        qrCode: qrData.qrCode,
+        qrCode: qrData.qrCode.trim(),
         location: {
-          latitude: qrData.location!.latitude!,
-          longitude: qrData.location!.longitude!,
+          latitude: qrData.location.latitude,
+          longitude: qrData.location.longitude,
         },
       };
 

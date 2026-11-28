@@ -19,6 +19,7 @@ import {
 	Scale,
 	LogOut,
 	FileText,
+	LifeBuoy,
 	X,
 } from "lucide-react";
 import { useOrgStore } from "../store/useOrgStore";
@@ -41,11 +42,13 @@ const navItems = [
 	// { icon: CheckCircle2, label: "Confirmation", path: "/confirmation" },
 	{ icon: LogOut, label: "Exit", path: "/exit" },
 	{ icon: Megaphone, label: "Announcement", path: "/announcement" },
+	{ icon: LifeBuoy, label: "Tickets", path: "/tickets" },
 	{ icon: FileText, label: "Documents", path: "/documents" },
 	{ icon: Settings, label: "Settings", path: "/settings" },
 ];
 
 import { getCookie } from "../utils/cookies";
+import { isHrOrAdminUser } from "../utils/auth";
 
 const ORG_COLORS = [
 	"bg-orange-500",
@@ -65,10 +68,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
 	const location = useLocation();
 	const { organizations, fetchOrganizations } = useOrgStore();
 	const { isAdmin, user } = useAuthStore();
-	const role = String(user?.role || "").trim().toLowerCase();
-	const canManageProbation =
-		isAdmin ||
-		["hr", "hr_staff", "human resources", "admin", "owner", "super_admin"].includes(role);
+	const canManageHrModules = isAdmin || isHrOrAdminUser(user);
 
 	useEffect(() => {
 		fetchOrganizations();
@@ -106,8 +106,8 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
 				<nav className='space-y-1 mb-8'>
 					{navItems
 						.filter((item) => {
-							if (item.path === "/probation") return canManageProbation;
-							if (item.path === "/documents") return canManageProbation;
+							if (item.path === "/probation") return canManageHrModules;
+							if (item.path === "/documents") return canManageHrModules;
 							if (isAdmin) return true;
 							return [
 								"/dashboard",
@@ -120,6 +120,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
 								"/promotion",
 								"/grievances",
 								"/exit",
+								"/tickets",
 								"/settings",
 							].includes(item.path);
 						})

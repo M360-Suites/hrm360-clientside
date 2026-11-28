@@ -2,7 +2,8 @@ import axios, {
 	type AxiosError,
 	type InternalAxiosRequestConfig,
 } from "axios";
-import { getCookie, removeCookie, setCookie } from "../utils/cookies";
+import { getCookie, setCookie } from "../utils/cookies";
+import { clearAuthSession } from "../utils/auth";
 
 const api = axios.create({
 	baseURL:
@@ -42,14 +43,7 @@ const processQueue = (
 	failedQueue = [];
 };
 
-const clearSession = () => {
-	removeCookie("token");
-	removeCookie("refreshToken");
-	removeCookie("user");
-	removeCookie("orgId");
-	removeCookie("isOnboarded");
-	removeCookie("resetToken");
-};
+const clearSession = clearAuthSession;
 
 api.interceptors.request.use(
 	(config) => {
@@ -81,7 +75,7 @@ api.interceptors.response.use(
 
 		return response;
 	},
-	async (error: AxiosError<any>) => {
+	async (error: AxiosError<unknown>) => {
 		const originalRequest =
 			error.config as InternalAxiosRequestConfig & {
 				_retry?: boolean;

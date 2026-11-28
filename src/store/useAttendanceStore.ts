@@ -133,6 +133,35 @@ const normalizeEmployeeDashboard = (data: any) => {
   return { ...data, today };
 };
 
+export const parseAndValidateQrPayload = (
+  rawQrCode: unknown,
+): { valid: true; parsed: Record<string, unknown> } | { valid: false; message: string } => {
+  if (typeof rawQrCode !== "string" || !rawQrCode.trim()) {
+    return { valid: false, message: "Please scan or paste a valid QR code." };
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(rawQrCode.trim());
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      Object.keys(parsed as Record<string, unknown>).length === 0
+    ) {
+      return {
+        valid: false,
+        message: "Invalid QR code payload. Please scan a valid attendance QR code.",
+      };
+    }
+    return { valid: true, parsed: parsed as Record<string, unknown> };
+  } catch {
+    return {
+      valid: false,
+      message: "Invalid QR code format. Please scan a valid attendance QR code.",
+    };
+  }
+};
+
 const getOrgConfig = () => {
   const orgId = getCookie("orgId");
   if (!orgId) {
@@ -338,21 +367,32 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
   },
 
   clockWithQr: async (qrData) => {
+    const location = qrData?.location;
+    if (
+      !location ||
+      typeof location.latitude !== "number" ||
+      typeof location.longitude !== "number" ||
+      !Number.isFinite(location.latitude) ||
+      !Number.isFinite(location.longitude)
+    ) {
+      const message = "Location data is required for clocking in/out with QR.";
+      set({ isLoading: false, error: message });
+      return { success: false, message };
+    }
+
+    const qrValidation = parseAndValidateQrPayload(qrData?.qrCode);
+    if (!qrValidation.valid) {
+      set({ isLoading: false, error: qrValidation.message });
+      return { success: false, message: qrValidation.message };
+    }
+
     set({ isLoading: true, error: null });
     try {
-      if (!qrData.location) {
-        return {
-          success: false,
-          message: "Location data is required for clocking in/out with QR.",
-        };
-      }
-      const parsedQr = JSON.parse(qrData.qrCode);
-
       const response = await api.post(
         "/attendance/qr",
         {
-          qrData: parsedQr,
-          location: qrData.location || get().location,
+          qrData: qrValidation.parsed,
+          location,
           deviceInfo: {},
         },
         getOrgConfig(),
@@ -361,17 +401,15 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
       const data = response.data?.data || response.data;
       const action = data?.action as "clock-in" | "clock-out" | undefined;
       set({ isLoading: false, error: null, lastQrAction: action || null });
-      return { success: true, action, message: data?.message };
-    } catch (error: any) {
-      console.error("Clock with QR Error:", error.response?.data);
-      set({
-        error: getErrorMessage(error, "Clock in/out with QR failed"),
-        isLoading: false,
-      });
       return {
-        success: false,
-        message: getErrorMessage(error, "Clock in/out with QR failed"),
+        success: true,
+        action,
+        message: data?.message || "Attendance recorded successfully.",
       };
+    } catch (error: any) {
+      const message = getErrorMessage(error, "Clock in/out with QR failed");
+      set({ error: message, isLoading: false });
+      return { success: false, message };
     }
   },
   getUserLocation: async () => {
@@ -382,23 +420,14 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(
         (position) => {
-          resolve({
+          const coords = {
             latitude: position.coords.latitude,
             longitude: position.coords.longitude,
-          });
-          console.log("User location retrieved:", {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-          });
-          set({
-            location: {
-              latitude: position.coords.latitude,
-              longitude: position.coords.longitude,
-            },
-          });
+          };
+          set({ location: coords });
+          resolve(coords);
         },
-        (error) => {
-          console.error("Geolocation Error:", error);
+        () => {
           resolve({ error: "Unable to retrieve location." });
         },
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },

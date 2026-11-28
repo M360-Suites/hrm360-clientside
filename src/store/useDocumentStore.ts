@@ -31,6 +31,7 @@ export interface DocumentItem {
 export interface UploadProgressOptions {
 	onProgress?: (percent: number) => void;
 	signal?: AbortSignal;
+	orgId?: string;
 }
 
 interface DocumentState {
@@ -52,7 +53,7 @@ interface DocumentState {
 		options?: UploadProgressOptions,
 	) => Promise<DocumentItem[]>;
 	uploadImages: (
-		files: File[],
+		files: File | File[],
 		options?: UploadProgressOptions,
 	) => Promise<unknown>;
 	renameDocument: (docId: string, name: string) => Promise<boolean>;
@@ -64,8 +65,8 @@ interface DocumentState {
 const isRecord = (value: unknown): value is UnknownRecord =>
 	typeof value === "object" && value !== null;
 
-const getOrgConfig = () => {
-	const orgId = getCookie("orgId");
+const getOrgConfig = (overrideOrgId?: string) => {
+	const orgId = overrideOrgId || getCookie("orgId");
 	if (!orgId) {
 		throw new Error("Organization ID missing. Please complete onboarding first.");
 	}
@@ -81,17 +82,55 @@ const getErrorMessage = (error: unknown, fallback: string) => {
 		response?: { data?: { message?: string; error?: string } };
 		message?: string;
 	};
-	return (
+	const raw =
 		err?.response?.data?.message ||
 		err?.response?.data?.error ||
 		err?.message ||
-		fallback
-	);
+		fallback;
+	if (typeof raw === "string" && raw.includes("ENOENT") && raw.includes("temp/")) {
+		return "Server upload error: backend temp upload folder is missing on the server. Ask the backend team to create the 'temp/' directory on startup or use Multer memoryStorage.";
+	}
+	return raw;
+};
+
+const extractArrayFromResponse = (
+	responseData: unknown,
+	preferredKeys: string[],
+): unknown[] => {
+	if (Array.isArray(responseData)) return responseData;
+
+	const root = isRecord(responseData) ? responseData : {};
+	const data = root.data ?? responseData;
+
+	if (Array.isArray(data)) return data;
+
+	if (isRecord(data)) {
+		for (const key of preferredKeys) {
+			if (Array.isArray(data[key])) return data[key] as unknown[];
+		}
+		const firstNestedArray = Object.values(data).find((val) =>
+			Array.isArray(val),
+		);
+		if (Array.isArray(firstNestedArray)) return firstNestedArray;
+	}
+
+	for (const key of preferredKeys) {
+		if (Array.isArray(root[key])) return root[key] as unknown[];
+	}
+
+	const firstRootArray = Object.values(root).find((val) => Array.isArray(val));
+	if (Array.isArray(firstRootArray)) return firstRootArray;
+
+	return [];
 };
 
 const normalizeFolder = (raw: unknown): DocumentFolder | null => {
 	if (!isRecord(raw)) return null;
-	const id = String(raw._id || raw.id || raw.folderId || "").trim();
+	const source =
+		!raw._id && !raw.id && !raw.folderId && isRecord(raw.folder)
+			? raw.folder
+			: raw;
+	const id = String(source._id || source.id || source.folderId || "").trim();
 	if (!id) return null;
 
 	const rawCount =
@@ -102,56 +141,63 @@ const normalizeFolder = (raw: unknown): DocumentFolder | null => {
 		raw.fileCount ??
 		raw.totalDocuments ??
 		raw.count ??
-		(Array.isArray(raw.documents)
-			? raw.documents.length
-			: Array.isArray(raw.docs)
-				? raw.docs.length
-				: Array.isArray(raw.files)
-					? raw.files.length
+		source.documentCount ??
+		source.docCount ??
+		source.docsCount ??
+		source.filesCount ??
+		source.fileCount ??
+		source.totalDocuments ??
+		source.count ??
+		(Array.isArray(source.documents)
+			? source.documents.length
+			: Array.isArray(source.docs)
+				? source.docs.length
+				: Array.isArray(source.files)
+					? source.files.length
 					: 0);
 
 	return {
 		_id: id,
 		id,
-		name: String(raw.name || raw.folderName || raw.title || "Untitled Folder"),
+		name: String(
+			source.name || source.folderName || source.title || "Untitled Folder",
+		),
 		documentCount: Number.isFinite(Number(rawCount)) ? Number(rawCount) : 0,
 		organizationId:
-			typeof raw.organizationId === "string"
-				? raw.organizationId
-				: typeof raw.orgId === "string"
-					? raw.orgId
-					: typeof raw.organization === "string"
-						? raw.organization
+			typeof source.organizationId === "string"
+				? source.organizationId
+				: typeof source.orgId === "string"
+					? source.orgId
+					: typeof source.organization === "string"
+						? source.organization
 						: undefined,
 		createdAt:
-			typeof raw.createdAt === "string"
-				? raw.createdAt
-				: typeof raw.created_at === "string"
-					? raw.created_at
+			typeof source.createdAt === "string"
+				? source.createdAt
+				: typeof source.created_at === "string"
+					? source.created_at
 					: undefined,
 		updatedAt:
-			typeof raw.updatedAt === "string"
-				? raw.updatedAt
-				: typeof raw.updated_at === "string"
-					? raw.updated_at
+			typeof source.updatedAt === "string"
+				? source.updatedAt
+				: typeof source.updated_at === "string"
+					? source.updated_at
 					: undefined,
 	};
 };
 
 const normalizeFolderList = (responseData: unknown): DocumentFolder[] => {
-	const root = isRecord(responseData) ? responseData : {};
-	const data = root.data ?? responseData;
-	const dataObj = isRecord(data) ? data : {};
-
-	const candidates = Array.isArray(data)
-		? data
-		: Array.isArray(dataObj.folders)
-			? dataObj.folders
-			: Array.isArray(dataObj.data)
-				? dataObj.data
-				: Array.isArray(dataObj.items)
-					? dataObj.items
-					: [];
+	const candidates = extractArrayFromResponse(responseData, [
+		"folders",
+		"folder",
+		"docFolders",
+		"documentFolders",
+		"docs",
+		"data",
+		"items",
+		"results",
+		"records",
+	]);
 
 	return candidates
 		.map(normalizeFolder)
@@ -242,23 +288,15 @@ const normalizeDocument = (raw: unknown): DocumentItem | null => {
 };
 
 const normalizeDocumentList = (responseData: unknown): DocumentItem[] => {
-	const root = isRecord(responseData) ? responseData : {};
-	const data = root.data ?? responseData;
-	const dataObj = isRecord(data) ? data : {};
-
-	const candidates = Array.isArray(data)
-		? data
-		: Array.isArray(dataObj.documents)
-			? dataObj.documents
-			: Array.isArray(dataObj.docs)
-				? dataObj.docs
-				: Array.isArray(dataObj.files)
-					? dataObj.files
-					: Array.isArray(dataObj.data)
-						? dataObj.data
-						: Array.isArray(dataObj.items)
-							? dataObj.items
-							: [];
+	const candidates = extractArrayFromResponse(responseData, [
+		"documents",
+		"docs",
+		"files",
+		"data",
+		"items",
+		"results",
+		"records",
+	]);
 
 	return candidates
 		.map(normalizeDocument)
@@ -468,41 +506,55 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 	},
 
 	uploadImages: async (files, options) => {
-		if (!files.length) return null;
+		const fileArray = Array.isArray(files) ? files : [files];
+		if (!fileArray.length) return null;
 
 		set({ isSubmitting: true, error: null });
-		try {
-			const formData = new FormData();
-			files.forEach((file) => {
-				formData.append("files", file);
-			});
 
-			const response = await api.post("/doc/image", formData, {
-				...getOrgConfig(),
-				signal: options?.signal,
-				onUploadProgress: (progressEvent) => {
-					if (!options?.onProgress) return;
-					const total = progressEvent.total || 0;
-					if (total > 0) {
-						const pct = Math.min(
-							100,
-							Math.round((progressEvent.loaded * 100) / total),
-						);
-						options.onProgress(pct);
-					}
-				},
-			});
+		const fieldNames = ["images", "image", "files", "file"];
+		let lastError: unknown = null;
 
-			options?.onProgress?.(100);
-			set({ isSubmitting: false, error: null });
-			return response.data?.data ?? response.data;
-		} catch (error: unknown) {
-			set({
-				error: getErrorMessage(error, "Failed to upload images"),
-				isSubmitting: false,
-			});
-			throw error;
+		for (const fieldName of fieldNames) {
+			try {
+				const formData = new FormData();
+				fileArray.forEach((file) => {
+					formData.append(fieldName, file);
+				});
+
+				const response = await api.post("/doc/image", formData, {
+					...getOrgConfig(options?.orgId),
+					signal: options?.signal,
+					onUploadProgress: (progressEvent) => {
+						if (!options?.onProgress) return;
+						const total = progressEvent.total || 0;
+						if (total > 0) {
+							const pct = Math.min(
+								100,
+								Math.round((progressEvent.loaded * 100) / total),
+							);
+							options.onProgress(pct);
+						}
+					},
+				});
+
+				options?.onProgress?.(100);
+				set({ isSubmitting: false, error: null });
+				return response.data?.data ?? response.data;
+			} catch (error: unknown) {
+				lastError = error;
+				const errMsg = getErrorMessage(error, "").toLowerCase();
+				if (errMsg.includes("unexpected field")) {
+					continue;
+				}
+				break;
+			}
 		}
+
+		set({
+			error: getErrorMessage(lastError, "Failed to upload images"),
+			isSubmitting: false,
+		});
+		throw lastError;
 	},
 
 	renameDocument: async (docId, name) => {

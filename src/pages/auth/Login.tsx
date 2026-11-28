@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useAuthStore } from "../../store/useAuthStore";
-import { getCookie } from "../../utils/cookies";
+import { hasCompletedOnboarding } from "../../utils/auth";
 
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -41,8 +41,7 @@ const Login = () => {
     setErrors({});
     const success = await login({ email, password });
     if (!success) return;
-    const orgId = getCookie("orgId");
-    if (orgId) {
+    if (hasCompletedOnboarding(useAuthStore.getState().user)) {
       navigate("/dashboard", { replace: true });
     } else {
       navigate("/onboarding", { replace: true });

@@ -1,6 +1,11 @@
 import { create } from "zustand";
 import api from "../api/axios";
 import { getCookie, removeCookie, setCookie } from "../utils/cookies";
+import {
+	clearAuthSession,
+	extractOnboardingState,
+	isAdminUser,
+} from "../utils/auth";
 
 interface AuthState {
 	user: any;
@@ -97,16 +102,6 @@ const extractDefaultOrgId = (responseData: any) => {
 	);
 };
 
-const extractOnboardingState = (user: any) => {
-	return Boolean(
-		user?.isOnboarded ||
-		user?.onboarded ||
-		user?.hasCompletedOnboarding ||
-		user?.onboardingCompleted ||
-		extractOrgId(user),
-	);
-};
-
 const normalizeOrganizations = (responseData: any) => {
 	const data =
 		responseData?.data || responseData?.organizations || responseData;
@@ -135,12 +130,6 @@ const findUserOrganization = (organizations: any[], user: any) => {
 			org.name === companyName
 		);
 	});
-};
-
-const isAdminUser = (user: any) => {
-	return (
-		!!user && (!user?.role || String(user.role).trim().length === 0)
-	);
 };
 
 const persistUserCookie = (user: any) => {
@@ -200,12 +189,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 		set({ isLoading: true, error: null });
 
 		try {
-			removeCookie("token");
-			removeCookie("refreshToken");
-			removeCookie("user");
-			removeCookie("orgId");
-			removeCookie("isOnboarded");
-			removeCookie("resetToken");
+			clearAuthSession();
 
 			const response = await api.post("/auth/signin", credentials);
 
@@ -229,11 +213,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 			}
 
 			let orgId = extractOrgId(user) || extractDefaultOrgId(response.data);
-			let isOnboarded = extractOnboardingState(user);
-
-			if (orgId) {
-				isOnboarded = true;
-			}
+			const isOnboarded = extractOnboardingState(user, response.data);
 
 			if (!orgId) {
 				try {
@@ -245,10 +225,6 @@ export const useAuthStore = create<AuthState>((set) => ({
 
 					orgId =
 						userOrg?._id || userOrg?.id || userOrg?.orgId || null;
-
-					if (orgId) {
-						isOnboarded = true;
-					}
 				} catch (orgError) {
 					console.warn(
 						"Could not fetch organization after login:",
@@ -429,7 +405,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 				throw new Error("Activation token is missing.");
 			}
 
-			const response = await api.get("/auth/activation", {
+			await api.get("/auth/activation", {
 				params: {
 					token,
 				},
@@ -462,16 +438,12 @@ export const useAuthStore = create<AuthState>((set) => ({
 	},
 
 	logout: () => {
-		removeCookie("token");
-		removeCookie("refreshToken");
-		removeCookie("user");
-		removeCookie("orgId");
-		removeCookie("isOnboarded");
-		removeCookie("resetToken");
+		clearAuthSession();
 
 		set({
 			user: null,
 			token: null,
+			isAdmin: false,
 			resetToken: null,
 			error: null,
 		});

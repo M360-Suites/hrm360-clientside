@@ -9,6 +9,7 @@ import { Footer } from "./components/Footer";
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { getCookie } from "../../utils/cookies";
+import { hasCompletedOnboarding, isValidToken } from "../../utils/auth";
 
 const LandingPage = () => {
 	const navigate = useNavigate();
@@ -18,8 +19,11 @@ const LandingPage = () => {
 		const token = getCookie("token");
 
 		if (hasVisited === "true") {
-			if (token) {
-				navigate("/dashboard", { replace: true });
+			if (isValidToken(token)) {
+				navigate(
+					hasCompletedOnboarding() ? "/dashboard" : "/onboarding",
+					{ replace: true },
+				);
 			} else {
 				navigate("/login", { replace: true });
 			}
