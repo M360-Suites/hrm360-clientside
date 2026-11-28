@@ -107,7 +107,6 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
 					{navItems
 						.filter((item) => {
 							if (item.path === "/probation") return canManageHrModules;
-							if (item.path === "/documents") return canManageHrModules;
 							if (isAdmin) return true;
 							return [
 								"/dashboard",
@@ -121,6 +120,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
 								"/grievances",
 								"/exit",
 								"/tickets",
+								"/documents",
 								"/settings",
 							].includes(item.path);
 						})

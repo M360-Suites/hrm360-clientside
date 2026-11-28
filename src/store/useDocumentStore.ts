@@ -330,6 +330,9 @@ const triggerBrowserDownload = (href: string, filename: string, newTab = false) 
 	document.body.removeChild(link);
 };
 
+const IMAGE_UPLOAD_FIELD_NAMES = ["image", "images", "file", "files"] as const;
+let cachedImageFieldName: string | null = null;
+
 export const useDocumentStore = create<DocumentState>((set, get) => ({
 	folders: [],
 	selectedFolderId: null,
@@ -511,7 +514,12 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
 		set({ isSubmitting: true, error: null });
 
-		const fieldNames = ["images", "image", "files", "file"];
+		const fieldNames = cachedImageFieldName
+			? [
+					cachedImageFieldName,
+					...IMAGE_UPLOAD_FIELD_NAMES.filter((f) => f !== cachedImageFieldName),
+				]
+			: [...IMAGE_UPLOAD_FIELD_NAMES];
 		let lastError: unknown = null;
 
 		for (const fieldName of fieldNames) {
@@ -537,6 +545,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 					},
 				});
 
+				cachedImageFieldName = fieldName;
 				options?.onProgress?.(100);
 				set({ isSubmitting: false, error: null });
 				return response.data?.data ?? response.data;

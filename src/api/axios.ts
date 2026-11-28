@@ -3,12 +3,14 @@ import axios, {
 	type InternalAxiosRequestConfig,
 } from "axios";
 import { getCookie, setCookie } from "../utils/cookies";
-import { clearAuthSession } from "../utils/auth";
+import { clearAuthSession, isTokenExpiringSoon } from "../utils/auth";
+
+const API_BASE_URL =
+	import.meta.env.VITE_API_URL ||
+	"https://hrm360-backend-yrhr.onrender.com/api";
 
 const api = axios.create({
-	baseURL:
-		import.meta.env.VITE_API_URL ||
-		"https://hrm360-backend-yrhr.onrender.com/api",
+	baseURL: API_BASE_URL,
 	withCredentials: true,
 });
 
@@ -22,38 +24,81 @@ const publicAuthRoutes = [
 	"/auth/refresh",
 ];
 
-let isRefreshing = false;
-let failedQueue: {
-	resolve: (token: string) => void;
-	reject: (error: unknown) => void;
-}[] = [];
+let refreshPromise: Promise<string> | null = null;
 
-const processQueue = (
-	error: unknown,
-	token: string | null = null,
-) => {
-	failedQueue.forEach((promise) => {
-		if (error) {
-			promise.reject(error);
-		} else if (token) {
-			promise.resolve(token);
+export const refreshAccessToken = async (): Promise<string> => {
+	if (refreshPromise) return refreshPromise;
+
+	refreshPromise = (async () => {
+		const refreshToken = getCookie("refreshToken");
+
+		const refreshResponse = await axios.post(
+			`${API_BASE_URL}/auth/refresh`,
+			refreshToken ? { refreshToken } : {},
+			{ withCredentials: true },
+		);
+
+		const responseData =
+			refreshResponse.data?.data || refreshResponse.data || {};
+
+		const newAccessToken: string | undefined =
+			responseData?.accessToken ||
+			responseData?.token ||
+			responseData?.access_token;
+
+		const newRefreshToken: string | undefined =
+			responseData?.refreshToken || responseData?.refresh_token;
+
+		if (!newAccessToken) {
+			throw new Error("Refresh successful, but no access token was returned.");
 		}
+
+		setCookie("token", newAccessToken);
+		if (newRefreshToken) {
+			setCookie("refreshToken", newRefreshToken);
+		}
+
+		window.dispatchEvent(
+			new CustomEvent("auth:token-refreshed", { detail: newAccessToken }),
+		);
+
+		return newAccessToken;
+	})().finally(() => {
+		refreshPromise = null;
 	});
 
-	failedQueue = [];
+	return refreshPromise;
 };
 
-const clearSession = clearAuthSession;
+const isAuthRejection = (error: unknown): boolean => {
+	const status = (error as AxiosError)?.response?.status;
+	return status === 401 || status === 403;
+};
 
 api.interceptors.request.use(
-	(config) => {
-		const token = getCookie("token");
+	async (config) => {
+		let token = getCookie("token");
 		const orgId = getCookie("orgId");
 
 		const url = config.url || "";
 		const isPublicAuthRoute = publicAuthRoutes.some((route) =>
 			url.startsWith(route),
 		);
+
+		if (token && !isPublicAuthRoute && isTokenExpiringSoon(token)) {
+			try {
+				token = await refreshAccessToken();
+			} catch (refreshError) {
+				if (isAuthRejection(refreshError)) {
+					clearAuthSession();
+					if (window.location.pathname !== "/login") {
+						window.location.href = "/login";
+					}
+					return Promise.reject(refreshError);
+				}
+				// On transient 500/network error, proceed with current token instead of logging out
+			}
+		}
 
 		if (token && !isPublicAuthRoute) {
 			config.headers.Authorization = `Bearer ${token}`;
@@ -63,23 +108,17 @@ api.interceptors.request.use(
 			config.headers["x-org-id"] = orgId;
 		}
 
-
-
 		return config;
 	},
 	(error) => Promise.reject(error),
 );
 
 api.interceptors.response.use(
-	(response) => {
-
-		return response;
-	},
+	(response) => response,
 	async (error: AxiosError<unknown>) => {
-		const originalRequest =
-			error.config as InternalAxiosRequestConfig & {
-				_retry?: boolean;
-			};
+		const originalRequest = error.config as
+			| (InternalAxiosRequestConfig & { _retry?: boolean })
+			| undefined;
 
 		const status = error.response?.status;
 		const url = originalRequest?.url || "";
@@ -87,7 +126,12 @@ api.interceptors.response.use(
 			url.startsWith(route),
 		);
 
-		if (status !== 401 || isPublicAuthRoute || originalRequest?._retry) {
+		if (
+			status !== 401 ||
+			isPublicAuthRoute ||
+			!originalRequest ||
+			originalRequest._retry
+		) {
 			console.error("API Error:", {
 				status,
 				url: error.config?.url,
@@ -95,7 +139,7 @@ api.interceptors.response.use(
 			});
 
 			if (status === 401 && !isPublicAuthRoute && originalRequest?._retry) {
-				clearSession();
+				clearAuthSession();
 				if (window.location.pathname !== "/login") {
 					window.location.href = "/login";
 				}
@@ -106,69 +150,20 @@ api.interceptors.response.use(
 
 		originalRequest._retry = true;
 
-		if (isRefreshing) {
-			return new Promise((resolve, reject) => {
-				failedQueue.push({ resolve, reject });
-			})
-				.then((newToken) => {
-					originalRequest.headers.Authorization = `Bearer ${newToken}`;
-					return api(originalRequest);
-				})
-				.catch((queueError) => Promise.reject(queueError));
-		}
-
-		isRefreshing = true;
-
 		try {
-			const refreshToken = getCookie("refreshToken");
-
-			const refreshResponse = await axios.post(
-				`${import.meta.env.VITE_API_URL || "https://hrm360-backend-yrhr.onrender.com/api"}/auth/refresh`,
-				refreshToken ? { refreshToken } : {},
-				{
-					withCredentials: true,
-				},
-			);
-
-			const responseData =
-				refreshResponse.data?.data || refreshResponse.data;
-
-			const newAccessToken =
-				responseData?.accessToken ||
-				responseData?.token ||
-				responseData?.access_token;
-
-			const newRefreshToken =
-				responseData?.refreshToken ||
-				responseData?.refresh_token;
-
-			if (!newAccessToken) {
-				throw new Error(
-					"Refresh successful, but no access token was returned.",
-				);
-			}
-
-			setCookie("token", newAccessToken);
-			if (newRefreshToken) {
-				setCookie("refreshToken", newRefreshToken);
-			}
-
-			processQueue(null, newAccessToken);
-
+			const newAccessToken = await refreshAccessToken();
 			originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-
 			return api(originalRequest);
 		} catch (refreshError) {
-			processQueue(refreshError, null);
-			clearSession();
-
-			if (window.location.pathname !== "/login") {
-				window.location.href = "/login";
+			// Only log the user out when /auth/refresh explicitly rejects (401/403).
+			// Do not clear session on transient 500 or temporary network errors.
+			if (isAuthRejection(refreshError)) {
+				clearAuthSession();
+				if (window.location.pathname !== "/login") {
+					window.location.href = "/login";
+				}
 			}
-
 			return Promise.reject(refreshError);
-		} finally {
-			isRefreshing = false;
 		}
 	},
 );

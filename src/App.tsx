@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
 	BrowserRouter,
 	Routes,
@@ -6,7 +7,13 @@ import {
 	Outlet,
 } from "react-router-dom";
 import { getCookie } from "./utils/cookies";
-import { hasCompletedOnboarding, isValidToken } from "./utils/auth";
+import {
+	getTokenExpiryMs,
+	hasCompletedOnboarding,
+	isTokenExpiringSoon,
+	isValidToken,
+} from "./utils/auth";
+import { refreshAccessToken } from "./api/axios";
 import { useAuthStore } from "./store/useAuthStore";
 
 import AuthLayout from "./layouts/AuthLayout";
@@ -85,9 +92,86 @@ const RedirectIfAuthenticated = () => {
 	return <Navigate to='/onboarding' replace />;
 };
 
+const SessionKeepAlive = () => {
+	const token = useAuthStore((state) => state.token);
+
+	useEffect(() => {
+		const handleTokenRefreshed = (event: Event) => {
+			const newToken = (event as CustomEvent<string>).detail;
+			if (newToken) {
+				useAuthStore.setState({ token: newToken });
+			}
+		};
+
+		window.addEventListener("auth:token-refreshed", handleTokenRefreshed);
+		return () =>
+			window.removeEventListener("auth:token-refreshed", handleTokenRefreshed);
+	}, []);
+
+	useEffect(() => {
+		const activeToken = token || getCookie("token");
+		if (!isValidToken(activeToken)) return;
+
+		const REFRESH_BUFFER_MS = 2 * 60 * 1000; // Refresh 2 minutes before expiry
+		const FALLBACK_INTERVAL_MS = 10 * 60 * 1000; // Check every 10 minutes if no exp claim
+		const MAX_TIMER_DELAY_MS = 60 * 60 * 1000; // Cap setTimeout to 1 hour to avoid 32-bit overflow
+
+		let timerId: number | undefined;
+
+		const scheduleNext = () => {
+			const currentToken = getCookie("token");
+			if (!isValidToken(currentToken)) return;
+
+			const expMs = getTokenExpiryMs(currentToken);
+			const rawDelay =
+				expMs !== null
+					? Math.max(5_000, expMs - Date.now() - REFRESH_BUFFER_MS)
+					: FALLBACK_INTERVAL_MS;
+			const delay = Math.min(rawDelay, MAX_TIMER_DELAY_MS);
+
+			timerId = window.setTimeout(async () => {
+				const latestToken = getCookie("token");
+				if (!isValidToken(latestToken)) return;
+				if (expMs !== null && !isTokenExpiringSoon(latestToken, REFRESH_BUFFER_MS)) {
+					scheduleNext();
+					return;
+				}
+				try {
+					await refreshAccessToken();
+				} catch {
+					// Handled by axios interceptor on actual 401/403
+				}
+			}, delay);
+		};
+
+		const handleVisibilityChange = () => {
+			if (document.visibilityState !== "visible") return;
+			const currentToken = getCookie("token");
+			if (isValidToken(currentToken) && isTokenExpiringSoon(currentToken)) {
+				void refreshAccessToken().catch(() => {});
+			}
+		};
+
+		if (isTokenExpiringSoon(activeToken)) {
+			void refreshAccessToken().catch(() => {});
+		} else {
+			scheduleNext();
+		}
+
+		document.addEventListener("visibilitychange", handleVisibilityChange);
+		return () => {
+			if (timerId !== undefined) window.clearTimeout(timerId);
+			document.removeEventListener("visibilitychange", handleVisibilityChange);
+		};
+	}, [token]);
+
+	return null;
+};
+
 const App = () => {
 	return (
 		<BrowserRouter>
+			<SessionKeepAlive />
 			<PwaInstallPrompt />
 			<Routes>
 				<Route element={<AuthLayout />}>

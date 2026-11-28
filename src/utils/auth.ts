@@ -94,6 +94,38 @@ export const extractOnboardingState = (
 };
 
 /**
+ * Safely decodes the JWT `exp` claim in milliseconds, or returns null if absent/opaque.
+ */
+export const getTokenExpiryMs = (token: string | null): number | null => {
+	if (!token) return null;
+	const parts = token.trim().split(".");
+	if (parts.length !== 3) return null;
+	try {
+		const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+		const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+		const payload = JSON.parse(atob(padded)) as { exp?: unknown };
+		if (typeof payload.exp === "number" && Number.isFinite(payload.exp)) {
+			return payload.exp * 1000;
+		}
+		return null;
+	} catch {
+		return null;
+	}
+};
+
+/**
+ * Returns true if the JWT is already expired or within `bufferMs` of expiring.
+ */
+export const isTokenExpiringSoon = (
+	token: string | null,
+	bufferMs = 2 * 60 * 1000,
+): boolean => {
+	const expMs = getTokenExpiryMs(token);
+	if (expMs === null) return false;
+	return expMs - Date.now() <= bufferMs;
+};
+
+/**
  * Validates token format safely (handles base64url JWTs without forcing client-side expiry).
  */
 export const isValidToken = (token: string | null): boolean => {

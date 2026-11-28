@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import api from "../api/axios";
+import api, { refreshAccessToken } from "../api/axios";
 import { getCookie, removeCookie, setCookie } from "../utils/cookies";
 import {
 	clearAuthSession,
@@ -29,6 +29,7 @@ interface AuthState {
 		newPassword: string;
 	}) => Promise<boolean>;
 	activateAccount: (token: string) => Promise<boolean>;
+	refreshSession: () => Promise<boolean>;
 	setUser: (user: any) => void;
 }
 
@@ -146,6 +147,7 @@ const persistUserCookie = (user: any) => {
 		name: user?.name,
 		email: user?.email,
 		role: user?.role,
+		roles: user?.roles,
 		orgId: user?.orgId,
 		organizationId: user?.organizationId,
 		isOnboarded: user?.isOnboarded,
@@ -261,6 +263,9 @@ export const useAuthStore = create<AuthState>((set) => ({
 			return true;
 		} catch (error: any) {
 			set({
+				user: null,
+				token: null,
+				isAdmin: false,
 				error:
 					error.response?.data?.message ||
 					error.response?.data?.error ||
@@ -433,6 +438,16 @@ export const useAuthStore = create<AuthState>((set) => ({
 				isLoading: false,
 			});
 
+			return false;
+		}
+	},
+
+	refreshSession: async () => {
+		try {
+			const newToken = await refreshAccessToken();
+			set({ token: newToken });
+			return true;
+		} catch {
 			return false;
 		}
 	},

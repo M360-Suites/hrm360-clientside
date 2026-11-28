@@ -50,44 +50,49 @@ export const CreateTicketModal = ({
 	}, [isSubmitting, isUploadingImage, onClose]);
 
 	const handleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-		const file = e.target.files?.[0];
+		const files = Array.from(e.target.files || []);
 		e.target.value = "";
-		if (!file) return;
+		if (!files.length) return;
 
 		setIsUploadingImage(true);
 		setValidationError("");
 		try {
-			const res = await uploadImages([file]);
-			const obj = (typeof res === "object" && res !== null
-				? res
-				: {}) as Record<string, unknown>;
-			const firstItem = Array.isArray(res)
-				? (res[0] as Record<string, unknown> | string | undefined)
-				: Array.isArray(obj.images)
-					? (obj.images[0] as Record<string, unknown> | string | undefined)
-					: Array.isArray(obj.urls)
-						? (obj.urls[0] as string | undefined)
-						: undefined;
+			const res = await uploadImages(files);
 
-			const resolvedUrl =
-				typeof res === "string"
-					? res
-					: typeof firstItem === "string"
-						? firstItem
-						: typeof firstItem === "object" && firstItem
-							? String(
-									firstItem.url ||
-										firstItem.secure_url ||
-										firstItem.fileUrl ||
-										"",
-								)
-							: String(obj.url || obj.secure_url || obj.fileUrl || "");
+			const extractMediaValue = (candidate: unknown): string => {
+				if (!candidate) return "";
+				if (typeof candidate === "string") return candidate.trim();
+				if (Array.isArray(candidate)) {
+					for (const item of candidate) {
+						const found = extractMediaValue(item);
+						if (found) return found;
+					}
+					return "";
+				}
+				if (typeof candidate === "object") {
+					const obj = candidate as Record<string, unknown>;
+					const direct =
+						obj.url || obj.secure_url || obj.fileUrl || obj._id || obj.id;
+					if (typeof direct === "string" && direct.trim()) {
+						return direct.trim();
+					}
+					for (const key of ["data", "images", "image", "docs", "files", "urls"]) {
+						if (obj[key]) {
+							const found = extractMediaValue(obj[key]);
+							if (found) return found;
+						}
+					}
+				}
+				return "";
+			};
 
-			if (resolvedUrl) {
-				setMedia(resolvedUrl);
+			const resolvedMedia = extractMediaValue(res);
+
+			if (resolvedMedia) {
+				setMedia(resolvedMedia);
 			} else {
 				setValidationError(
-					"Image uploaded, but no URL was returned. You can paste a URL manually.",
+					"Image uploaded, but no URL or ID was returned. You can paste one manually.",
 				);
 			}
 		} catch (err: unknown) {
@@ -308,6 +313,7 @@ export const CreateTicketModal = ({
 								ref={fileInputRef}
 								type="file"
 								accept="image/*"
+								multiple
 								onChange={handleImagePick}
 								className="hidden"
 							/>
