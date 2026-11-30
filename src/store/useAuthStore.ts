@@ -4,6 +4,7 @@ import { getCookie, removeCookie, setCookie } from "../utils/cookies";
 import {
 	clearAuthSession,
 	extractOnboardingState,
+	hasExplicitOnboardingFlag,
 	isAdminUser,
 } from "../utils/auth";
 
@@ -215,18 +216,41 @@ export const useAuthStore = create<AuthState>((set) => ({
 			}
 
 			let orgId = extractOrgId(user) || extractDefaultOrgId(response.data);
-			const isOnboarded = extractOnboardingState(user, response.data);
+			let isOnboarded = extractOnboardingState(user, response.data);
+			const hasExplicitFlag = hasExplicitOnboardingFlag(user, response.data);
 
-			if (!orgId) {
+			if (!orgId || (!isOnboarded && !hasExplicitFlag)) {
 				try {
 					const orgResponse = await api.get("/org");
 					const organizations = normalizeOrganizations(
 						orgResponse.data,
 					);
-					const userOrg = findUserOrganization(organizations, user);
+					const matchedOrg =
+						(orgId
+							? organizations.find((org) => {
+									const nested = org.organization || org.org || org;
+									const id = nested?._id || nested?.id || org?._id || org?.id;
+									return id === orgId;
+								})
+							: null) ||
+						findUserOrganization(organizations, user) ||
+						organizations[0];
 
-					orgId =
-						userOrg?._id || userOrg?.id || userOrg?.orgId || null;
+					const resolvedOrg =
+						matchedOrg?.organization || matchedOrg?.org || matchedOrg;
+
+					if (!orgId) {
+						orgId =
+							resolvedOrg?._id || resolvedOrg?.id || resolvedOrg?.orgId || null;
+					}
+
+					if (!isOnboarded && !hasExplicitFlag && resolvedOrg) {
+						isOnboarded = extractOnboardingState(
+							user,
+							response.data,
+							resolvedOrg,
+						);
+					}
 				} catch (orgError) {
 					console.warn(
 						"Could not fetch organization after login:",

@@ -61,36 +61,85 @@ export const isHrOrAdminUser = (user: unknown): boolean => {
 	return roles.some((role) => HR_ROLES.has(role));
 };
 
+const extractExplicitOnboardingFlag = (obj: UnknownRecord): boolean | null => {
+	const flags: unknown[] = [
+		obj.isOnboarded,
+		obj.onboarded,
+		obj.hasCompletedOnboarding,
+		obj.onboardingCompleted,
+	];
+	for (const flag of flags) {
+		if (typeof flag === "boolean") return flag;
+		if (flag === "true") return true;
+		if (flag === "false") return false;
+	}
+	return null;
+};
+
+const hasOrgOnboardingDetails = (obj: unknown): boolean => {
+	if (!isRecord(obj)) return false;
+	const address = typeof obj.address === "string" ? obj.address.trim() : "";
+	const companySize =
+		typeof obj.companySize === "string" ? obj.companySize.trim() : "";
+	const structure =
+		typeof obj.structure === "string" ? obj.structure.trim() : "";
+	return Boolean(address || companySize || structure);
+};
+
 /**
- * Strictly extracts onboarding completion state from explicit flags on the user
- * or auth response. Having an orgId alone does NOT imply onboarding is complete.
+ * Extracts onboarding completion state from explicit flags on the user, auth
+ * response, or organization object. When the backend omits explicit boolean
+ * flags on sign-in, falls back to checking whether the organization already
+ * has onboarding details (address / companySize / structure) filled in.
+ * Having a bare orgId alone never implies onboarding is complete.
  */
 export const extractOnboardingState = (
+	user: unknown,
+	responseData?: unknown,
+	orgData?: unknown,
+): boolean => {
+	const userObj = isRecord(user) ? user : {};
+	const resObj = isRecord(responseData) ? responseData : {};
+	const resDataObj = isRecord(resObj.data) ? resObj.data : {};
+
+	const orgObjects = [
+		orgData,
+		userObj.defaultOrg,
+		userObj.organization,
+		userObj.org,
+		resObj.defaultOrg,
+		resObj.organization,
+		resDataObj.defaultOrg,
+		resDataObj.organization,
+	].filter(isRecord);
+
+	// 1. Trust explicit boolean flags first
+	for (const source of [userObj, resObj, resDataObj, ...orgObjects]) {
+		const explicit = extractExplicitOnboardingFlag(source);
+		if (explicit !== null) return explicit;
+	}
+
+	// 2. If backend omits explicit flag, check if org already has onboarding fields populated
+	if (orgObjects.some(hasOrgOnboardingDetails)) {
+		return true;
+	}
+
+	return false;
+};
+
+/**
+ * Returns true if the user or auth response explicitly carries an onboarding flag.
+ */
+export const hasExplicitOnboardingFlag = (
 	user: unknown,
 	responseData?: unknown,
 ): boolean => {
 	const userObj = isRecord(user) ? user : {};
 	const resObj = isRecord(responseData) ? responseData : {};
 	const resDataObj = isRecord(resObj.data) ? resObj.data : {};
-
-	const candidates: unknown[] = [
-		userObj.isOnboarded,
-		userObj.onboarded,
-		userObj.hasCompletedOnboarding,
-		userObj.onboardingCompleted,
-		resObj.isOnboarded,
-		resObj.onboarded,
-		resDataObj.isOnboarded,
-		resDataObj.onboarded,
-	];
-
-	for (const candidate of candidates) {
-		if (typeof candidate === "boolean") return candidate;
-		if (candidate === "true") return true;
-		if (candidate === "false") return false;
-	}
-
-	return false;
+	return [userObj, resObj, resDataObj].some(
+		(source) => extractExplicitOnboardingFlag(source) !== null,
+	);
 };
 
 /**
