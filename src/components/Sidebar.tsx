@@ -48,7 +48,7 @@ const navItems = [
 ];
 
 import { getCookie } from "../utils/cookies";
-import { isHrOrAdminUser } from "../utils/auth";
+import { isAdminUser, isHrOrAdminUser } from "../utils/auth";
 
 const ORG_COLORS = [
 	"bg-orange-500",
@@ -80,6 +80,18 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
 		const orgId = nestedOrg._id || nestedOrg.id || org._id || org.id;
 		return orgId === activeOrgId;
 	});
+
+	// Sync admin status from active organization ownership/role for already-logged-in sessions
+	useEffect(() => {
+		if (isAdmin || !user || userOrganizations.length === 0) return;
+		const activeOrg = userOrganizations[0];
+		if (isAdminUser(user, { org: activeOrg })) {
+			useAuthStore.setState({
+				isAdmin: true,
+				user: { ...user, isAdmin: true },
+			});
+		}
+	}, [isAdmin, user, userOrganizations]);
 
 	return (
 		<aside

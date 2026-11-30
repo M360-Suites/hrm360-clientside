@@ -43,13 +43,109 @@ const extractRoles = (user: unknown): string[] => {
 };
 
 /**
- * Returns true ONLY when the user has an explicitly assigned administrator role.
- * Missing, null, or empty roles are never granted administrator access.
+ * Safely decodes the JWT payload object, or returns null if invalid/opaque.
  */
-export const isAdminUser = (user: unknown): boolean => {
-	const roles = extractRoles(user);
-	if (roles.length === 0) return false;
+export const decodeTokenPayload = (token: string | null): UnknownRecord | null => {
+	if (!token) return null;
+	const parts = token.trim().split(".");
+	if (parts.length !== 3) return null;
+	try {
+		const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+		const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+		const parsed: unknown = JSON.parse(atob(padded));
+		return isRecord(parsed) ? parsed : null;
+	} catch {
+		return null;
+	}
+};
+
+const extractEntityId = (value: unknown): string => {
+	if (typeof value === "string") return value.trim();
+	if (isRecord(value)) {
+		return String(value._id || value.id || value.userId || "").trim();
+	}
+	return "";
+};
+
+const hasExplicitAdminClaim = (obj: UnknownRecord): boolean => {
+	if (obj.isAdmin === true || obj.isSuperAdmin === true || obj.isOwner === true) {
+		return true;
+	}
+
+	const typeFields = [obj.type, obj.userType, obj.accountType];
+	for (const field of typeFields) {
+		if (ADMIN_ROLES.has(normalizeRole(field))) return true;
+	}
+
+	const roles = extractRoles(obj);
 	return roles.some((role) => ADMIN_ROLES.has(role));
+};
+
+export interface AdminCheckContext {
+	token?: string | null;
+	responseData?: unknown;
+	org?: unknown;
+}
+
+/**
+ * Returns true ONLY when the user has an explicitly assigned administrator role,
+ * explicit admin JWT claim, admin response entity, or organization ownership.
+ * Missing, null, or empty roles on a regular account are never granted admin access.
+ */
+export const isAdminUser = (
+	user: unknown,
+	context?: AdminCheckContext,
+): boolean => {
+	if (!isRecord(user)) return false;
+
+	// 1. Explicit role / flag on user object
+	if (hasExplicitAdminClaim(user)) return true;
+
+	// 2. Explicit admin claim inside JWT token payload
+	const token = context?.token !== undefined ? context.token : getCookie("token");
+	const jwtPayload = decodeTokenPayload(token);
+	if (jwtPayload && hasExplicitAdminClaim(jwtPayload)) return true;
+
+	// 3. Explicit `admin` object returned by auth response
+	if (isRecord(context?.responseData)) {
+		const res = context.responseData;
+		const resData = isRecord(res.data) ? res.data : {};
+		if (isRecord(res.admin) || isRecord(resData.admin)) return true;
+	}
+
+	// 4. Explicit org membership role or org ownership (createdBy / ownerId / admin)
+	const userId = extractEntityId(user);
+	const orgCandidates = [
+		context?.org,
+		user.defaultOrg,
+		user.organization,
+		user.org,
+	].filter(isRecord);
+
+	for (const org of orgCandidates) {
+		const nested = isRecord(org.organization)
+			? org.organization
+			: isRecord(org.org)
+				? org.org
+				: org;
+
+		if (hasExplicitAdminClaim(org) || hasExplicitAdminClaim(nested)) {
+			return true;
+		}
+
+		if (userId) {
+			const ownerIds = [
+				extractEntityId(nested.createdBy),
+				extractEntityId(nested.ownerId),
+				extractEntityId(nested.owner),
+				extractEntityId(nested.admin),
+				extractEntityId(nested.userId),
+			].filter(Boolean);
+			if (ownerIds.includes(userId)) return true;
+		}
+	}
+
+	return false;
 };
 
 /**

@@ -159,19 +159,22 @@ const persistUserCookie = (user: any) => {
 };
 
 const initialUser = safeParse(getCookie("user"));
+const initialToken = getCookie("token");
 
 export const useAuthStore = create<AuthState>((set) => ({
 	user: initialUser,
-	token: getCookie("token"),
+	token: initialToken,
 	resetToken: getCookie("resetToken"),
-	isAdmin: initialUser ? isAdminUser(initialUser) : false,
+	isAdmin: initialUser
+		? isAdminUser(initialUser, { token: initialToken })
+		: false,
 	isLoading: false,
 	error: null,
 
 	setUser: (user) => {
 		const orgId = extractOrgId(user);
 		const isOnboarded = extractOnboardingState(user);
-		const isAdmin = isAdminUser(user);
+		const isAdmin = isAdminUser(user, { token: getCookie("token") });
 
 		const updatedUser = {
 			...user,
@@ -218,8 +221,13 @@ export const useAuthStore = create<AuthState>((set) => ({
 			let orgId = extractOrgId(user) || extractDefaultOrgId(response.data);
 			let isOnboarded = extractOnboardingState(user, response.data);
 			const hasExplicitFlag = hasExplicitOnboardingFlag(user, response.data);
+			let resolvedOrg: any = null;
+			let isAdmin = isAdminUser(user, {
+				token,
+				responseData: response.data,
+			});
 
-			if (!orgId || (!isOnboarded && !hasExplicitFlag)) {
+			if (!orgId || (!isOnboarded && !hasExplicitFlag) || !isAdmin) {
 				try {
 					const orgResponse = await api.get("/org");
 					const organizations = normalizeOrganizations(
@@ -236,10 +244,10 @@ export const useAuthStore = create<AuthState>((set) => ({
 						findUserOrganization(organizations, user) ||
 						organizations[0];
 
-					const resolvedOrg =
-						matchedOrg?.organization || matchedOrg?.org || matchedOrg;
+					resolvedOrg =
+						matchedOrg?.organization || matchedOrg?.org || matchedOrg || null;
 
-					if (!orgId) {
+					if (!orgId && resolvedOrg) {
 						orgId =
 							resolvedOrg?._id || resolvedOrg?.id || resolvedOrg?.orgId || null;
 					}
@@ -251,6 +259,14 @@ export const useAuthStore = create<AuthState>((set) => ({
 							resolvedOrg,
 						);
 					}
+
+					if (!isAdmin && matchedOrg) {
+						isAdmin = isAdminUser(user, {
+							token,
+							responseData: response.data,
+							org: matchedOrg,
+						});
+					}
 				} catch (orgError) {
 					console.warn(
 						"Could not fetch organization after login:",
@@ -259,7 +275,6 @@ export const useAuthStore = create<AuthState>((set) => ({
 				}
 			}
 
-			const isAdmin = isAdminUser(user);
 			const updatedUser = {
 				...user,
 				orgId,
