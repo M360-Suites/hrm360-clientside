@@ -141,7 +141,11 @@ export const parseAndValidateQrPayload = (
   }
 
   try {
-    const parsed: unknown = JSON.parse(rawQrCode.trim());
+    let parsed: unknown = JSON.parse(rawQrCode.trim());
+    // Unwrap if the QR JSON string was double-encoded
+    if (typeof parsed === "string" && parsed.trim().startsWith("{")) {
+      parsed = JSON.parse(parsed.trim());
+    }
     if (
       !parsed ||
       typeof parsed !== "object" ||

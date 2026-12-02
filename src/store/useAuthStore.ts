@@ -48,9 +48,13 @@ const extractToken = (responseData: any) => {
 		responseData?.accessToken ||
 		responseData?.access_token ||
 		responseData?.jwt ||
+		responseData?.tokens?.accessToken ||
+		responseData?.tokens?.token ||
 		responseData?.data?.token ||
 		responseData?.data?.accessToken ||
 		responseData?.data?.access_token ||
+		responseData?.data?.tokens?.accessToken ||
+		responseData?.data?.tokens?.token ||
 		null
 	);
 };
@@ -59,8 +63,12 @@ const extractRefreshToken = (responseData: any) => {
 	return (
 		responseData?.refreshToken ||
 		responseData?.refresh_token ||
+		responseData?.tokens?.refreshToken ||
+		responseData?.tokens?.refresh_token ||
 		responseData?.data?.refreshToken ||
 		responseData?.data?.refresh_token ||
+		responseData?.data?.tokens?.refreshToken ||
+		responseData?.data?.tokens?.refresh_token ||
 		null
 	);
 };

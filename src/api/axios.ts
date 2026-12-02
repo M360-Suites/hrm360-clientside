@@ -3,7 +3,11 @@ import axios, {
 	type InternalAxiosRequestConfig,
 } from "axios";
 import { getCookie, setCookie } from "../utils/cookies";
-import { clearAuthSession, isTokenExpiringSoon } from "../utils/auth";
+import {
+	clearAuthSession,
+	getTokenExpiryMs,
+	isTokenExpiringSoon,
+} from "../utils/auth";
 
 const API_BASE_URL =
 	import.meta.env.VITE_API_URL ||
@@ -44,10 +48,14 @@ export const refreshAccessToken = async (): Promise<string> => {
 		const newAccessToken: string | undefined =
 			responseData?.accessToken ||
 			responseData?.token ||
-			responseData?.access_token;
+			responseData?.access_token ||
+			responseData?.tokens?.accessToken ||
+			responseData?.tokens?.token;
 
 		const newRefreshToken: string | undefined =
-			responseData?.refreshToken || responseData?.refresh_token;
+			responseData?.refreshToken ||
+			responseData?.refresh_token ||
+			responseData?.tokens?.refreshToken;
 
 		if (!newAccessToken) {
 			throw new Error("Refresh successful, but no access token was returned.");
@@ -72,7 +80,7 @@ export const refreshAccessToken = async (): Promise<string> => {
 
 const isAuthRejection = (error: unknown): boolean => {
 	const status = (error as AxiosError)?.response?.status;
-	return status === 401 || status === 403;
+	return status === 401;
 };
 
 api.interceptors.request.use(
@@ -86,17 +94,20 @@ api.interceptors.request.use(
 		);
 
 		if (token && !isPublicAuthRoute && isTokenExpiringSoon(token)) {
+			const expMs = getTokenExpiryMs(token);
+			const isAlreadyExpired = expMs !== null && Date.now() >= expMs;
 			try {
 				token = await refreshAccessToken();
 			} catch (refreshError) {
-				if (isAuthRejection(refreshError)) {
+				// Only abort & redirect if the current token is already expired AND refresh returned 401.
+				// If the current token is still valid, let the request proceed instead of kicking the user out.
+				if (isAlreadyExpired && isAuthRejection(refreshError)) {
 					clearAuthSession();
 					if (window.location.pathname !== "/login") {
 						window.location.href = "/login";
 					}
 					return Promise.reject(refreshError);
 				}
-				// On transient 500/network error, proceed with current token instead of logging out
 			}
 		}
 

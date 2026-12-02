@@ -975,7 +975,10 @@ const ScanQrModal = ({
 }) => {
   const { location, qrInput, setQrInput } = useAttendanceStore();
   const [cameraError, setCameraError] = useState("");
-  const [inputValue, setInputValue] = useState("");
+  const lastScannedRef = useRef<{ value: string; at: number }>({
+    value: "",
+    at: 0,
+  });
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center">
@@ -1000,14 +1003,22 @@ const ScanQrModal = ({
           <div className="relative h-72 w-full overflow-hidden rounded-3xl  bg-slate-900">
             <Scanner
               onScan={(codes) => {
-                const value = codes[0]?.rawValue;
-                if (value) {
-                  const orgId = JSON.parse(value).orgId;
-                  setInputValue(orgId);
-                  const parsedValue = JSON.stringify(value);
-                  setQrInput(parsedValue);
-                  onSubmit({ qrCode: parsedValue, location });
+                if (isLoading) return;
+                const rawValue = codes[0]?.rawValue?.trim();
+                if (!rawValue) return;
+
+                const now = Date.now();
+                if (
+                  lastScannedRef.current.value === rawValue &&
+                  now - lastScannedRef.current.at < 3000
+                ) {
+                  return;
                 }
+                lastScannedRef.current = { value: rawValue, at: now };
+
+                setScanMessage("");
+                setQrInput(rawValue);
+                onSubmit({ qrCode: rawValue, location });
               }}
               onError={(err) => {
                 setCameraError(
@@ -1034,8 +1045,11 @@ const ScanQrModal = ({
 
           <input
             type="text"
-            value={inputValue}
-            onChange={(e) => setQrInput(e.target.value)}
+            value={qrInput}
+            onChange={(e) => {
+              setQrInput(e.target.value);
+              if (scanMessage) setScanMessage("");
+            }}
             placeholder="Paste QR data manually..."
             className="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
           />
@@ -1049,13 +1063,9 @@ const ScanQrModal = ({
 
           <button
             onClick={() => {
-              console.log("Submitting QR with location and code:", {
-                qrCode: qrInput,
-                location,
-              });
-              onSubmit({ qrCode: qrInput, location: location });
+              onSubmit({ qrCode: qrInput, location });
             }}
-            disabled={isLoading || !qrInput}
+            disabled={isLoading || !qrInput.trim()}
             className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:opacity-70"
           >
             {isLoading ? (
