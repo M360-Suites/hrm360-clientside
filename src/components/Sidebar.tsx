@@ -114,7 +114,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
 				</button>
 			</div>
 
-			<div className='flex-1 overflow-y-auto px-4 custom-scrollbar pb-6'>
+			<div className='flex-1 overflow-y-auto px-4 custom-scrollbar custom-scrollbar--dark pb-6'>
 				<nav className='space-y-1 mb-8'>
 					{navItems
 						.filter((item) => {

@@ -125,7 +125,7 @@ export function AppSidebar() {
           <img src={logo} alt="hrm logo" />
         </div>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent className="custom-scrollbar">
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu className="flex flex-col items-start w-full">
