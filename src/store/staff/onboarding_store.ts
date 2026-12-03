@@ -15,6 +15,8 @@ interface passwordChangeData {
 interface OnboardingState {
   code: string;
   token: string | null;
+  // Temporary password from first login, held in memory only (never persisted)
+  tempPassword: string;
   error: string | null;
   loading: boolean;
   isChanging: boolean;
@@ -29,6 +31,7 @@ export const useOnboardingStore = create<OnboardingState>((set) => ({
   code: "",
   error: null,
   token: null,
+  tempPassword: "",
   loading: false,
   isChanging: false,
   onboardingSteps: 1,
@@ -42,12 +45,15 @@ export const useOnboardingStore = create<OnboardingState>((set) => ({
         // try to extract tokens from the response and store them for the password flow
         const responseData = response.data?.data || response.data;
 
-        const accessToken = responseData?.token || responseData?.accessToken || responseData?.access_token || null;
+        const accessToken = responseData?.token || responseData?.accessToken || responseData?.access_token || responseData?.tokens?.accessToken || null;
+        const refreshToken = responseData?.refreshToken || responseData?.refresh_token || responseData?.tokens?.refreshToken || null;
         if (accessToken) {
           setCookie("token", accessToken);
-          setCookie("code", data.password);
         }
-        set({ onboardingSteps: 1, loading: false, error: null, token: response.data.token });
+        if (refreshToken) {
+          setCookie("refreshToken", refreshToken);
+        }
+        set({ onboardingSteps: 1, loading: false, error: null, token: response.data.token, tempPassword: data.password });
         return true;
       } else {
         set({ loading: false, error: response.data.message.message || "Failed to complete onboarding" });
@@ -66,7 +72,7 @@ export const useOnboardingStore = create<OnboardingState>((set) => ({
       set({ isChanging: true });
       const response = await api.post("/employee/reset-password", data);
       if (response.status === 200) {
-        set({ isChanging: false });
+        set({ isChanging: false, tempPassword: "" });
         return true;
       } else {
         set({ isChanging: false, error: response.data.message });

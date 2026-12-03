@@ -21,7 +21,47 @@ import {
   parseAndValidateQrPayload,
   useAttendanceStore,
 } from "../../store/useAttendanceStore";
+
+type WorkMode = "remote" | "hybrid" | "on site" | null;
+
+// The employee's work mode can come back on the user object or the
+// attendance dashboard; null means we don't know it.
+type MaybeWorkMode = { workMode?: unknown } | null | undefined;
+type WorkModeSource =
+  | (MaybeWorkMode & {
+      employee?: MaybeWorkMode;
+      user?: MaybeWorkMode;
+      profile?: MaybeWorkMode;
+    })
+  | null
+  | undefined;
+
+const resolveWorkMode = (...sources: WorkModeSource[]): WorkMode => {
+  for (const source of sources) {
+    const raw =
+      source?.workMode ??
+      source?.employee?.workMode ??
+      source?.user?.workMode ??
+      source?.profile?.workMode;
+    if (typeof raw !== "string") continue;
+    const value = raw.trim().toLowerCase().replace(/[-_]/g, " ");
+    if (value === "remote") return "remote";
+    if (value === "hybrid") return "hybrid";
+    if (value === "on site" || value === "onsite") return "on site";
+  }
+  return null;
+};
 import { useEmployeeStore } from "../../store/useEmployeeStore";
+import { WorkDurationRing } from "./WorkDurationRing";
+import { WeekStrip } from "./WeekStrip";
+import { MonthOverview } from "./MonthOverview";
+import { inferStartMinutes, toDateKey } from "./attendanceInsights";
+import { parseDurationToMs } from "./duration";
+import {
+  useCheckInPermissions,
+  type PermissionStatus,
+} from "./useCheckInPermissions";
+
 
 const formatTime = (date: Date) =>
   date.toLocaleTimeString("en-GB", {
@@ -45,17 +85,6 @@ const formatAttendanceRate = (value: unknown) => {
 
   if (!Number.isFinite(rate)) return "0.00%";
   return `${rate.toFixed(2)}%`;
-};
-
-const formatDuration = (ms: number) => {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-  const hours = String(Math.floor(totalSeconds / 3600)).padStart(2, "0");
-  const minutes = String(Math.floor((totalSeconds % 3600) / 60)).padStart(
-    2,
-    "0",
-  );
-  const seconds = String(totalSeconds % 60).padStart(2, "0");
-  return `${hours}:${minutes}:${seconds}`;
 };
 
 const normalizeTimeValue = (value?: string) => {
@@ -108,10 +137,22 @@ const Attendance = () => {
     location,
     setQrInput,
     qrInput,
+    myAttendance,
+    fetchMyAttendance,
   } = useAttendanceStore();
 
   const { employees, fetchEmployees } = useEmployeeStore();
   const { user, isAdmin } = useAuthStore();
+  const myUserId: string = user?._id || user?.id || "";
+  const workMode = useMemo(
+    () => resolveWorkMode(myAttendance?.employee, user, employeeDashboard),
+    [myAttendance, user, employeeDashboard],
+  );
+  const myRecords = useMemo(
+    () => myAttendance?.dailyAttendance ?? [],
+    [myAttendance],
+  );
+  const startMinutes = useMemo(() => inferStartMinutes(myRecords), [myRecords]);
   const navigate = useNavigate();
 
   const [time, setTime] = useState(new Date());
@@ -156,12 +197,29 @@ const Attendance = () => {
     getUserLocation,
   ]);
 
+  // Staff: load this month's day-by-day attendance (early / late / absent).
+  useEffect(() => {
+    if (!isAdmin && myUserId) void fetchMyAttendance(myUserId);
+  }, [isAdmin, myUserId, fetchMyAttendance]);
+
   useEffect(() => {
     const timer = setInterval(() => setTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  const employeeToday = employeeDashboard?.today || todayStats;
+  // Today's record from the monthly report is the most reliable source for
+  // clock-in/out; the dashboard endpoint doesn't include today's attendance.
+  const todayRecord = myRecords.find((r) => r.date === toDateKey(time));
+  const employeeToday = todayRecord?.clockInTime
+    ? {
+        clockIn: todayRecord.clockInTime,
+        clockInTime: todayRecord.clockInTime,
+        clockOut: todayRecord.clockOutTime || "",
+        clockOutTime: todayRecord.clockOutTime || "",
+        timeSpent: todayRecord.timeSpent || "",
+        status: todayRecord.status,
+      }
+    : employeeDashboard?.today || todayStats;
   const clockInTimeValue =
     employeeToday?.clockIn ||
     employeeToday?.clockInTime ||
@@ -189,17 +247,17 @@ const Attendance = () => {
     employeeToday?.hoursWorked ||
     "00:00:00";
   const liveClockInDate = parseClockTimeToDate(clockInTimeValue);
-  const liveWorkDuration =
-    attendancePhase === "clocked_in" && localClockInAt
-      ? formatDuration(time.getTime() - localClockInAt.getTime())
-      : effectiveHasClockedIn && !effectiveHasClockedOut && liveClockInDate
-        ? formatDuration(time.getTime() - liveClockInDate.getTime())
-        : baseWorkDuration;
 
   const remainingTime =
-    employeeToday?.remainingTime ||
-    employeeToday?.timeLeft ||
-    "7h 55m left today";
+    employeeToday?.remainingTime || employeeToday?.timeLeft || null;
+
+  // Worked time in ms for the duration ring.
+  const workedMs: number | null =
+    attendancePhase === "clocked_in" && localClockInAt
+      ? time.getTime() - localClockInAt.getTime()
+      : effectiveHasClockedIn && !effectiveHasClockedOut && liveClockInDate
+        ? time.getTime() - liveClockInDate.getTime()
+        : parseDurationToMs(baseWorkDuration);
 
   const checkedInTime =
     clockInTimeValue ||
@@ -284,42 +342,67 @@ const Attendance = () => {
   };
 
   const handleQrSubmit = useCallback(
-    async (payload?: {
-      qrCode: string;
-      location: { latitude: number | null; longitude: number | null } | null;
-    }) => {
-      const qrData = payload ?? { qrCode: qrInput, location: location ?? null };
+    async (
+      payload?:
+        | {
+            qrCode: string;
+            location: { latitude: number | null; longitude: number | null } | null;
+          }
+        | { noQr: true; clockInMode?: "Hybrid" },
+    ) => {
+      let result: Awaited<ReturnType<typeof clockWithQr>>;
 
-      // validate location before proceeding
-      if (
-        !qrData.location ||
-        typeof qrData.location.latitude !== "number" ||
-        typeof qrData.location.longitude !== "number" ||
-        !Number.isFinite(qrData.location.latitude) ||
-        !Number.isFinite(qrData.location.longitude)
-      ) {
-        setScanMessage(
-          "Location data is required for attendance. Please allow location access and try again.",
-        );
-        return;
+      if (payload && "noQr" in payload) {
+        // Remote staff, or Hybrid staff working Hybrid today: no QR / location.
+        setScanMessage("");
+        result = await clockWithQr({
+          requireQr: false,
+          clockInMode: payload.clockInMode,
+        });
+      } else {
+        const qrData = payload ?? { qrCode: qrInput, location: location ?? null };
+
+        const isValidLocation = (
+          loc: { latitude: number | null; longitude: number | null } | null | undefined,
+        ): loc is { latitude: number; longitude: number } =>
+          !!loc &&
+          typeof loc.latitude === "number" &&
+          typeof loc.longitude === "number" &&
+          Number.isFinite(loc.latitude) &&
+          Number.isFinite(loc.longitude);
+
+        let currentLocation = isValidLocation(qrData.location)
+          ? qrData.location
+          : null;
+
+        // Location is read when the page opens; if that failed or was denied,
+        // try again now instead of failing every scan.
+        if (!currentLocation) {
+          const fresh = await getUserLocation();
+          if ("error" in fresh) {
+            setScanMessage(
+              "Location data is required for on-site attendance. Please allow location access and try again.",
+            );
+            return;
+          }
+          currentLocation = fresh;
+        }
+
+        const qrValidation = parseAndValidateQrPayload(qrData.qrCode);
+        if (!qrValidation.valid) {
+          setScanMessage(qrValidation.message);
+          return;
+        }
+
+        result = await clockWithQr({
+          requireQr: true,
+          qrCode: qrData.qrCode.trim(),
+          location: currentLocation,
+          // Hybrid staff must say which mode they're in today; the backend
+          // ignores this for other work modes.
+          clockInMode: workMode === "remote" ? undefined : "On site",
+        });
       }
-
-      const qrValidation = parseAndValidateQrPayload(qrData.qrCode);
-      if (!qrValidation.valid) {
-        setScanMessage(qrValidation.message);
-        return;
-      }
-
-      // build a payload with non-null latitude/longitude (we validated above)
-      const payloadToSend = {
-        qrCode: qrData.qrCode.trim(),
-        location: {
-          latitude: qrData.location.latitude,
-          longitude: qrData.location.longitude,
-        },
-      };
-
-      const result = await clockWithQr(payloadToSend);
 
       if (result.success) {
         const action = result.action || lastQrAction;
@@ -328,6 +411,7 @@ const Attendance = () => {
         setQrInput("");
         setScanMessage("");
         await fetchEmployeeDashboard();
+        if (myUserId) void fetchMyAttendance(myUserId);
 
         // Use backend action source of truth from POST /attendance/qr response.
         if (action === "clock-in") {
@@ -378,8 +462,12 @@ const Attendance = () => {
     [
       qrInput,
       location,
+      workMode,
+      getUserLocation,
       clockWithQr,
       fetchEmployeeDashboard,
+      fetchMyAttendance,
+      myUserId,
       attendancePhase,
       lastQrAction,
       localClockInAt,
@@ -387,28 +475,6 @@ const Attendance = () => {
       navigate,
     ],
   );
-
-  const days = [
-    { date: 1, day: "Sun", status: "neutral" },
-    { date: 2, day: "Mon", status: "punctual" },
-    { date: 3, day: "Tue", status: "late" },
-    { date: 4, day: "Wed", status: "punctual" },
-    { date: 5, day: "Fri", status: "holiday" },
-    { date: 6, day: "Sat", status: "weekend" },
-    { date: 7, day: "Sun", status: "weekend" },
-    { date: 8, day: "Mon", status: "active" },
-    { date: 9, day: "Tue", status: "holiday" },
-  ];
-
-  const statusStyles: Record<string, string> = {
-    punctual: "border-emerald-300 text-emerald-600 bg-emerald-50",
-    late: "border-orange-300 text-orange-600 bg-orange-50",
-    holiday: "border-pink-300 text-pink-600 bg-pink-50",
-    weekend: "border-slate-200 text-slate-500 bg-slate-50",
-    active:
-      "border-violet-500 text-violet-700 bg-violet-50 ring-2 ring-violet-100",
-    neutral: "border-slate-200 text-slate-500 bg-white",
-  };
 
   if (!isAdmin) {
     return (
@@ -423,51 +489,39 @@ const Attendance = () => {
           </div>
           <div className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-700">
             <CalendarDays size={16} className="text-[#4A1D96]" />
-            {time.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}
+            {time.toLocaleDateString("en-GB", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            })}
           </div>
         </div>
 
-        <div className="ios-scroll flex gap-2 overflow-x-auto pb-3 mb-6 sm:mb-8">
-          {days.map((item) => (
-            <div
-              key={`${item.date}-${item.day}`}
-              className={`min-w-12 rounded-full border px-3 py-2 text-center ${statusStyles[item.status]}`}
-            >
-              <p className="text-xs font-semibold">{item.date}</p>
-              <p className="text-[10px]">{item.day}</p>
-            </div>
-          ))}
-        </div>
+        <WeekStrip
+          now={time}
+          phase={attendancePhase}
+          records={myRecords}
+          startMinutes={startMinutes}
+        />
 
         <div className="rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-sm sm:rounded-[2rem] sm:p-6">
           <div className="flex flex-col items-center justify-center py-6 sm:py-8">
-            <div className="relative flex h-56 w-56 items-center justify-center rounded-full border-10 border-violet-200 bg-white shadow-[0_0_35px_rgba(124,58,237,0.18)] sm:h-64 sm:w-64">
-              {/* <div className="absolute inset-2.5 rounded-full border-10 border-violet-500 border-r-violet-200" /> */}
-
-              <div className="relative z-10 text-center px-6">
-                {attendancePhase === "clocked_in" ? (
-                  <>
-                    <p className="text-xs text-slate-500 mb-2">Work duration</p>
-                    <h1 className="text-3xl font-bold text-slate-900 tabular-nums">
-                      {liveWorkDuration}
-                    </h1>
-                    <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-slate-700">
-                      <Clock size={12} />
-                      {remainingTime}
-                    </div>
-                  </>
-                ) : (
-                  <span className="text-xl font-semibold text-slate-900">
-                    {attendancePhase === "clocked_out"
-                      ? "Checked-out"
-                      : "Check-in"}
-                  </span>
-                )}
-              </div>
-            </div>
+            <WorkDurationRing
+              phase={attendancePhase}
+              elapsedMs={workedMs}
+              now={time}
+              remainingLabel={remainingTime}
+            />
 
             <button
-              onClick={() => setShowScanModal(true)}
+              onClick={() => {
+                if (workMode === "remote") {
+                  void handleQrSubmit({ noQr: true });
+                } else {
+                  setShowScanModal(true);
+                }
+              }}
               disabled={isLoading || attendancePhase === "clocked_out"}
               className={`mt-8 inline-flex w-full max-w-xs items-center justify-center gap-2 rounded-2xl px-5 py-4 text-sm font-semibold text-white transition disabled:opacity-70 ${
                 effectiveHasClockedIn && !effectiveHasClockedOut
@@ -480,12 +534,22 @@ const Attendance = () => {
               ) : (
                 <ScanLine size={18} />
               )}
-              {attendancePhase === "clocked_in"
-                ? "Scan QR to check out"
-                : attendancePhase === "clocked_out"
-                  ? "Attendance complete"
-                  : "Scan QR to check in"}
+              {attendancePhase === "clocked_out"
+                ? "Attendance complete"
+                : workMode === "remote"
+                  ? attendancePhase === "clocked_in"
+                    ? "Check out"
+                    : "Check in"
+                  : attendancePhase === "clocked_in"
+                    ? "Scan QR to check out"
+                    : "Scan QR to check in"}
             </button>
+            {scanMessage && !showScanModal && (
+              <div className="mt-4 flex w-full items-start gap-2 rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-600">
+                <AlertCircle size={16} className="mt-0.5 shrink-0" />
+                <span>{scanMessage}</span>
+              </div>
+            )}
 
             {effectiveHasClockedIn && (
               <div className="mt-6 w-full rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
@@ -514,27 +578,23 @@ const Attendance = () => {
 
           <div className="rounded-2xl border border-slate-100 bg-white p-4">
             <div className="flex items-center justify-between mb-3">
-              <p className="text-sm font-semibold text-slate-900">Note</p>
+              <p className="text-sm font-semibold text-slate-900">Legend</p>
               <Clock size={14} className="text-slate-400" />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 text-xs text-slate-600 min-[380px]:grid-cols-2">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-7 rounded-full bg-emerald-300" />
-                Punctual
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-7 rounded-full bg-slate-300" />
-                Sunday & Saturdays
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-7 rounded-full bg-orange-300" />
-                Warning/Late
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-7 rounded-full bg-pink-300" />
-                Public holidays
-              </div>
+            <div className="grid grid-cols-2 gap-3 text-xs text-slate-600 sm:grid-cols-3">
+              {[
+                ["bg-sky-500", "Early"],
+                ["bg-emerald-500", "On time"],
+                ["bg-amber-500", "Late"],
+                ["bg-rose-400", "Absent"],
+                ["bg-slate-200", "Weekend"],
+              ].map(([color, label]) => (
+                <div key={label} className="flex items-center gap-2">
+                  <span className={`h-2 w-7 rounded-full ${color}`} />
+                  {label}
+                </div>
+              ))}
             </div>
             {location &&
               // ensure latitude/longitude are numbers before calling toFixed
@@ -548,6 +608,14 @@ const Attendance = () => {
           </div>
         </div>
 
+        {myAttendance && (
+          <MonthOverview
+            data={myAttendance}
+            now={time}
+            startMinutes={startMinutes}
+          />
+        )}
+
         {showScanModal && (
           <ScanQrModal
             isLoading={isLoading}
@@ -555,11 +623,22 @@ const Attendance = () => {
             setScanMessage={setScanMessage}
             onClose={() => {
               setShowScanModal(false);
-              setQrInput("`");
+              setQrInput("");
               setScanMessage("");
             }}
             onSubmit={(value) => {
               handleQrSubmit(value);
+            }}
+            hybridLabel={
+              // Shown for Hybrid staff, and when the work mode is unknown.
+              workMode === "on site"
+                ? undefined
+                : attendancePhase === "clocked_in"
+                  ? "Working hybrid today? Check out without QR"
+                  : "Working hybrid today? Check in without QR"
+            }
+            onHybridSubmit={() => {
+              handleQrSubmit({ noQr: true, clockInMode: "Hybrid" });
             }}
           />
         )}
@@ -958,12 +1037,101 @@ const AdminQrModal = ({
   );
 };
 
+const permissionHelp = () => {
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    return "On iPhone: open Settings › Safari (or your browser) › Camera and Location, choose Allow, then come back and tap Try again.";
+  }
+  if (/Android/i.test(ua)) {
+    return "On Android: tap the icon left of the address bar › Permissions, allow Camera and Location, then tap Try again. Also make sure Location is on in your phone's quick settings.";
+  }
+  return "Click the icon left of the address bar › Site settings, set Camera and Location to Allow, then tap Try again.";
+};
+
+const PermissionRow = ({
+  label,
+  status,
+  detail,
+}: {
+  label: string;
+  status: PermissionStatus;
+  detail: string;
+}) => (
+  <div className="flex items-start gap-3 rounded-2xl bg-white/5 px-3 py-2.5">
+    <span className="mt-0.5">
+      {status === "checking" ? (
+        <Loader2 size={16} className="animate-spin text-white/70" />
+      ) : status === "granted" ? (
+        <CheckCircle2 size={16} className="text-emerald-400" />
+      ) : (
+        <AlertCircle size={16} className="text-rose-400" />
+      )}
+    </span>
+    <div className="min-w-0">
+      <p className="text-sm font-medium">{label}</p>
+      <p className="text-xs text-white/60">
+        {status === "checking"
+          ? "Checking…"
+          : status === "granted"
+            ? "Allowed"
+            : detail}
+      </p>
+    </div>
+  </div>
+);
+
+const PermissionGate = ({
+  permissions,
+}: {
+  permissions: ReturnType<typeof useCheckInPermissions>;
+}) => {
+  const checking =
+    permissions.camera === "checking" || permissions.location === "checking";
+  const blocked =
+    permissions.camera === "denied" || permissions.location === "denied";
+  return (
+    <div className="flex h-full flex-col justify-center gap-2 p-4 text-white">
+      <PermissionRow
+        label="Camera"
+        status={permissions.camera}
+        detail={permissions.cameraDetail}
+      />
+      <PermissionRow
+        label="Location"
+        status={permissions.location}
+        detail={permissions.locationDetail}
+      />
+      {!checking && (
+        <>
+          {blocked && (
+            <p className="px-1 text-[11px] leading-4 text-white/60">
+              {permissionHelp()}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={permissions.recheck}
+            className="mt-1 rounded-2xl bg-violet-600 px-4 py-2.5 text-sm font-semibold hover:bg-violet-700"
+          >
+            {blocked ? "Try again" : "Allow access"}
+          </button>
+        </>
+      )}
+    </div>
+  );
+};
+
 const ScanQrModal = ({
   isLoading,
   scanMessage,
+  setScanMessage,
   onClose,
   onSubmit,
+  hybridLabel,
+  onHybridSubmit,
 }: {
+  hybridLabel?: string;
+  onHybridSubmit?: () => void;
   isLoading: boolean;
   scanMessage: string;
   setScanMessage: (value: string) => void;
@@ -973,8 +1141,14 @@ const ScanQrModal = ({
     location: { latitude: number; longitude: number } | null;
   }) => void;
 }) => {
-  const { location, qrInput, setQrInput } = useAttendanceStore();
+  const permissions = useCheckInPermissions(true);
+  const { coords: freshLocation } = permissions;
   const [cameraError, setCameraError] = useState("");
+
+  // Keep the store's location in step with the fresh fix taken for this scan.
+  useEffect(() => {
+    if (freshLocation) useAttendanceStore.setState({ location: freshLocation });
+  }, [freshLocation]);
   const lastScannedRef = useRef<{ value: string; at: number }>({
     value: "",
     at: 0,
@@ -982,7 +1156,7 @@ const ScanQrModal = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center">
-      <div className="relative h-[95vh] w-full max-w-md overflow-hidden bg-black text-white sm:rounded-[2rem]">
+      <div className="relative h-[80vh] w-full max-w-md overflow-hidden bg-black text-white sm:rounded-[2rem]">
         <button
           onClick={() => {
             onClose();
@@ -999,8 +1173,11 @@ const ScanQrModal = ({
           </p>
         </div>
 
-        <div className="relative z-10 mt-6 flex justify-center px-4 sm:mt-10 sm:px-6">
-          <div className="relative h-72 w-full overflow-hidden rounded-3xl  bg-slate-900">
+        <div className="relative z-10 mt-2 flex justify-center px-4 sm:mt-4 sm:px-6">
+          <div className="relative h-[42vh] min-h-72 w-full overflow-hidden rounded-3xl bg-slate-900">
+            {!permissions.ready ? (
+              <PermissionGate permissions={permissions} />
+            ) : (
             <Scanner
               onScan={(codes) => {
                 if (isLoading) return;
@@ -1017,8 +1194,8 @@ const ScanQrModal = ({
                 lastScannedRef.current = { value: rawValue, at: now };
 
                 setScanMessage("");
-                setQrInput(rawValue);
-                onSubmit({ qrCode: rawValue, location });
+                // Always send the fresh location taken when the scanner opened.
+                onSubmit({ qrCode: rawValue, location: freshLocation });
               }}
               onError={(err) => {
                 setCameraError(
@@ -1027,6 +1204,7 @@ const ScanQrModal = ({
               }}
               formats={["qr_code"]}
             />
+            )}
           </div>
         </div>
 
@@ -1039,20 +1217,38 @@ const ScanQrModal = ({
           ) : (
             <div className="mb-3 flex items-center gap-2 rounded-2xl bg-violet-50 px-4 py-3 text-xs text-violet-700">
               <ScanLine size={16} />
-              Camera scanner active. Hold the QR code inside the frame.
+              {permissions.ready
+                ? "Camera scanner active. Hold the QR code inside the frame."
+                : "Camera and location are required to check in on site."}
             </div>
           )}
+          {permissions.ready &&
+            permissions.accuracy !== null &&
+            permissions.accuracy > 100 && (
+              <div className="mb-3 flex items-start gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-xs text-amber-700">
+                <AlertCircle size={16} className="mt-0.5 shrink-0" />
+                <span>
+                  Your location is only accurate to about{" "}
+                  {Math.round(permissions.accuracy)} m, so the office check may
+                  fail. Turn on GPS / precise location, then{" "}
+                  <button
+                    type="button"
+                    onClick={permissions.recheck}
+                    className="font-semibold underline"
+                  >
+                    refresh location
+                  </button>
+                  .
+                </span>
+              </div>
+            )}
 
-          <input
-            type="text"
-            value={qrInput}
-            onChange={(e) => {
-              setQrInput(e.target.value);
-              if (scanMessage) setScanMessage("");
-            }}
-            placeholder="Paste QR data manually..."
-            className="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
-          />
+          {isLoading && (
+            <div className="flex items-center justify-center gap-2 py-2 text-sm font-medium text-violet-700">
+              <Loader2 className="animate-spin" size={16} />
+              Verifying attendance…
+            </div>
+          )}
 
           {scanMessage && (
             <p className="mt-2 flex items-start gap-2 text-xs text-rose-600">
@@ -1061,20 +1257,16 @@ const ScanQrModal = ({
             </p>
           )}
 
-          <button
-            onClick={() => {
-              onSubmit({ qrCode: qrInput, location });
-            }}
-            disabled={isLoading || !qrInput.trim()}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-violet-700 disabled:opacity-70"
-          >
-            {isLoading ? (
-              <Loader2 className="animate-spin" size={18} />
-            ) : (
-              <CheckCircle2 size={18} />
-            )}
-            Verify QR Attendance
-          </button>
+          {hybridLabel && onHybridSubmit && (
+            <button
+              type="button"
+              onClick={onHybridSubmit}
+              disabled={isLoading}
+              className="mt-3 w-full rounded-2xl border border-violet-200 px-4 py-3 text-sm font-semibold text-violet-700 transition hover:bg-violet-50 disabled:opacity-70"
+            >
+              {hybridLabel}
+            </button>
+          )}
         </div>
       </div>
     </div>

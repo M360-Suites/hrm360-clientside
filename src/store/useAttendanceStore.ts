@@ -2,13 +2,18 @@ import { create } from "zustand";
 import api from "../api/axios";
 import { getCookie } from "../utils/cookies";
 
-interface QrCodeProps {
-  qrCode: string;
-  location: {
-    latitude: number;
-    longitude: number;
-  };
-}
+export type ClockInMode = "On site" | "Hybrid";
+
+// requireQr=false is for Remote staff, or Hybrid staff working Hybrid today:
+// the backend skips the QR and location checks for them.
+type QrCodeProps =
+  | {
+      requireQr: true;
+      qrCode: string;
+      location: { latitude: number; longitude: number };
+      clockInMode?: ClockInMode;
+    }
+  | { requireQr: false; clockInMode?: ClockInMode };
 
 interface AttendanceState {
   qrInput: string;
@@ -50,6 +55,36 @@ interface AttendanceState {
     year?: string,
   ) => Promise<void>;
   clearEmployeeMonthlyReport: () => void;
+  /** The logged-in staff member's own monthly attendance (GET /attendance/user/overview). */
+  myAttendance: MyAttendance | null;
+  fetchMyAttendance: (userId: string, month?: number, year?: number) => Promise<void>;
+}
+
+export interface DailyAttendanceRecord {
+  day: string;
+  date: string; // YYYY-MM-DD
+  weekday: string;
+  clockInTime: string | null; // HH:MM:SS
+  clockOutTime: string | null;
+  timeSpent: string | null; // e.g. "00h 08m"
+  status: "Present" | "Late" | "Absent" | string;
+  isLate: boolean;
+  lateMinutes: number;
+}
+
+export interface MyAttendance {
+  employee?: { _id?: string; name?: string; workMode?: string; [key: string]: unknown };
+  month: number;
+  year: number;
+  summary?: {
+    totalWorkingDays?: number;
+    totalPresent?: number;
+    totalLate?: number;
+    totalAbsent?: number;
+    attendanceRate?: string;
+    totalTimeSpent?: string;
+  };
+  dailyAttendance: DailyAttendanceRecord[];
 }
 
 const getErrorMessage = (error: any, fallback: string) =>
@@ -135,16 +170,20 @@ const normalizeEmployeeDashboard = (data: any) => {
 
 export const parseAndValidateQrPayload = (
   rawQrCode: unknown,
-): { valid: true; parsed: Record<string, unknown> } | { valid: false; message: string } => {
+):
+  | { valid: true; parsed: Record<string, unknown>; raw: string }
+  | { valid: false; message: string } => {
   if (typeof rawQrCode !== "string" || !rawQrCode.trim()) {
     return { valid: false, message: "Please scan or paste a valid QR code." };
   }
 
   try {
-    let parsed: unknown = JSON.parse(rawQrCode.trim());
+    let raw = rawQrCode.trim();
+    let parsed: unknown = JSON.parse(raw);
     // Unwrap if the QR JSON string was double-encoded
     if (typeof parsed === "string" && parsed.trim().startsWith("{")) {
-      parsed = JSON.parse(parsed.trim());
+      raw = parsed.trim();
+      parsed = JSON.parse(raw);
     }
     if (
       !parsed ||
@@ -157,7 +196,7 @@ export const parseAndValidateQrPayload = (
         message: "Invalid QR code payload. Please scan a valid attendance QR code.",
       };
     }
-    return { valid: true, parsed: parsed as Record<string, unknown> };
+    return { valid: true, parsed: parsed as Record<string, unknown>, raw };
   } catch {
     return {
       valid: false,
@@ -193,6 +232,7 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
   todayStats: null,
   employeeDashboard: null,
   employeeMonthlyReport: null,
+  myAttendance: null,
   lastQrAction: null,
   qrCode: null,
   isLoading: false,
@@ -325,6 +365,32 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
 
   clearEmployeeMonthlyReport: () => set({ employeeMonthlyReport: null }),
 
+  fetchMyAttendance: async (userId, month, year) => {
+    if (!userId) return;
+    const now = new Date();
+    try {
+      const response = await api.get("/attendance/user/overview", {
+        ...getOrgConfig(),
+        params: {
+          userId,
+          month: month ?? now.getMonth() + 1,
+          year: year ?? now.getFullYear(),
+        },
+      });
+      const data = response.data?.data || response.data;
+      set({
+        myAttendance: {
+          ...data,
+          dailyAttendance: Array.isArray(data?.dailyAttendance)
+            ? data.dailyAttendance
+            : [],
+        },
+      });
+    } catch {
+      // Keep the page usable without history; the ring and scanner still work.
+    }
+  },
+
   clockIn: async (employeeId) => {
     set({ isLoading: true, error: null });
     try {
@@ -371,6 +437,32 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
   },
 
   clockWithQr: async (qrData) => {
+    if (!qrData.requireQr) {
+      set({ isLoading: true, error: null });
+      try {
+        const response = await api.post(
+          "/attendance/qr",
+          {
+            ...(qrData.clockInMode ? { clockInMode: qrData.clockInMode } : {}),
+            deviceInfo: {},
+          },
+          getOrgConfig(),
+        );
+        const data = response.data?.data || response.data;
+        const action = data?.action as "clock-in" | "clock-out" | undefined;
+        set({ isLoading: false, error: null, lastQrAction: action || null });
+        return {
+          success: true,
+          action,
+          message: data?.message || "Attendance recorded successfully.",
+        };
+      } catch (error: any) {
+        const message = getErrorMessage(error, "Clock in/out failed");
+        set({ error: message, isLoading: false });
+        return { success: false, message };
+      }
+    }
+
     const location = qrData?.location;
     if (
       !location ||
@@ -395,8 +487,10 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
       const response = await api.post(
         "/attendance/qr",
         {
-          qrData: qrValidation.parsed,
+          // Backend expects the QR payload as a string, not a parsed object.
+          qrData: qrValidation.raw,
           location,
+          ...(qrData.clockInMode ? { clockInMode: qrData.clockInMode } : {}),
           deviceInfo: {},
         },
         getOrgConfig(),
