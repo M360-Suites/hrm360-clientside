@@ -2,22 +2,22 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useOnboardingStore } from "@/store/staff/onboarding_store";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
-import { getCookie } from "@/utils/cookies";
 
 const ChangePassword = () => {
   const navigate = useNavigate();
-  const {isChanging, passwordChange, error} = useOnboardingStore()
+  const {isChanging, passwordChange, error, tempPassword} = useOnboardingStore()
   const [newPassword, setNewPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-
-  const code = getCookie("code") || "";
+  // Only needed if the in-memory temporary password was lost (e.g. page reload)
+  const [currentPassword, setCurrentPassword] = useState("");
+  const needsCurrentPassword = !tempPassword;
 
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const success = await passwordChange({
-      oldPassword: code,
+      oldPassword: tempPassword || currentPassword,
       newPassword,
     });
 
@@ -46,6 +46,22 @@ const ChangePassword = () => {
 
 
         <form className="space-y-5 w-[547px] max-md:w-full" onSubmit={handleResetPassword}>
+          {needsCurrentPassword && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                Temporary password
+              </label>
+              <input
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Enter the password you signed in with"
+                required
+                autoComplete="current-password"
+                className="w-full px-4 py-3 rounded-xl border border-gray-200 transition-all text-sm placeholder:text-gray-400 focus:outline-hidden focus:ring-2 focus:ring-[#4A1D96]/20 focus:border-[#4A1D96]"
+              />
+            </div>
+          )}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1.5">
                 Password
