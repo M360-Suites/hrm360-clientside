@@ -51,6 +51,7 @@ import Grievances from "./pages/grievance/Grievances";
 import Exit from "./pages/exit/Exit";
 import Documents from "./pages/documents/Documents";
 import Tickets from "./pages/tickets/Tickets";
+import Analytics from "./pages/analytics/Analytics";
 
 const RequireAuth = () => {
 	const token = getCookie("token");
@@ -235,6 +236,7 @@ const App = () => {
 
 						<Route path='/documents' element={<Documents />} />
 						<Route path='/tickets' element={<Tickets />} />
+						<Route path='/analytics' element={<Analytics />} />
 					</Route>
 				</Route>
 

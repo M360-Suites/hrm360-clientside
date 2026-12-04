@@ -20,6 +20,7 @@ import {
 	LogOut,
 	FileText,
 	LifeBuoy,
+	BarChart3,
 	X,
 } from "lucide-react";
 import { useOrgStore } from "../store/useOrgStore";
@@ -44,6 +45,7 @@ const navItems = [
 	{ icon: Megaphone, label: "Announcement", path: "/announcement" },
 	{ icon: LifeBuoy, label: "Tickets", path: "/tickets" },
 	{ icon: FileText, label: "Documents", path: "/documents" },
+	{ icon: BarChart3, label: "Analytics", path: "/analytics" },
 	{ icon: Settings, label: "Settings", path: "/settings" },
 ];
 
@@ -133,6 +135,7 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
 								"/exit",
 								"/tickets",
 								"/documents",
+								"/analytics",
 								"/settings",
 							].includes(item.path);
 						})
