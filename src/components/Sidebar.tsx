@@ -1,11 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import type { LucideIcon } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import {
 	LayoutDashboard,
 	Users,
 	Clock,
 	CalendarOff,
-	Banknote,
 	UserPlus,
 	GraduationCap,
 	TrendingUp,
@@ -20,33 +20,94 @@ import {
 	LogOut,
 	FileText,
 	LifeBuoy,
+	Ticket,
 	BarChart3,
+	CalendarClock,
+	ChevronDown,
+	Gauge,
 	X,
 } from "lucide-react";
 import { useOrgStore } from "../store/useOrgStore";
 import { useAuthStore } from "../store/useAuthStore";
 
-const navItems = [
-	{ icon: LayoutDashboard, label: "Dashboard", path: "/dashboard" },
-	{ icon: Users, label: "Employees", path: "/employees" },
-	{ icon: Clock, label: "Attendance", path: "/attendance" },
-	{ icon: CalendarOff, label: "Leave", path: "/leave" },
-	{ icon: Banknote, label: "Payroll", path: "/payroll" },
-	{ icon: UserPlus, label: "Recruitment", path: "/recruitment" },
-	{ icon: GraduationCap, label: "Training", path: "/training" },
-	{ icon: BadgeCheck, label: "Permissions", path: "/permissions" },
-	{ icon: TrendingUp, label: "Promotions", path: "/promotion" },
-	{ icon: ClipboardCheck, label: "Probation", path: "/probation" },
-	{ icon: LineChart, label: "Task Manager", path: "/task-manager" },
-	{ icon: Scale, label: "Grievances", path: "/grievances" },
-	// { icon: Wallet, label: "Loans", path: "/loans" },
-	// { icon: CheckCircle2, label: "Confirmation", path: "/confirmation" },
-	{ icon: LogOut, label: "Exit", path: "/exit" },
-	{ icon: Megaphone, label: "Announcement", path: "/announcement" },
-	{ icon: LifeBuoy, label: "Tickets", path: "/tickets" },
-	{ icon: FileText, label: "Documents", path: "/documents" },
-	{ icon: BarChart3, label: "Analytics", path: "/analytics" },
-	{ icon: Settings, label: "Settings", path: "/settings" },
+type NavLinkItem = { icon: LucideIcon; label: string; path: string };
+type NavGroupItem = { icon: LucideIcon; label: string; children: NavLinkItem[] };
+type NavItem = NavLinkItem | NavGroupItem;
+
+const isNavGroup = (item: NavItem): item is NavGroupItem => "children" in item;
+
+const link = (icon: LucideIcon, label: string, path: string): NavLinkItem => ({
+	icon,
+	label,
+	path,
+});
+
+const timeAndLeaveGroup: NavGroupItem = {
+	icon: CalendarClock,
+	label: "Time and Leave",
+	children: [
+		link(Clock, "Attendance", "/attendance"),
+		link(CalendarOff, "Leave", "/leave"),
+		link(BadgeCheck, "Permissions", "/permissions"),
+	],
+};
+
+const trailingItems: NavItem[] = [
+	{
+		icon: LifeBuoy,
+		label: "Support",
+		children: [
+			link(Scale, "Grievances", "/grievances"),
+			link(Ticket, "Tickets", "/tickets"),
+		],
+	},
+	link(Megaphone, "Announcement", "/announcement"),
+	link(FileText, "Documents", "/documents"),
+];
+
+const adminNavItems: NavItem[] = [
+	link(LayoutDashboard, "Dashboard", "/dashboard"),
+	{
+		icon: Users,
+		label: "People",
+		children: [
+			link(UserPlus, "Recruitment", "/recruitment"),
+			link(Users, "Employees", "/employees"),
+			link(ClipboardCheck, "Probation", "/probation"),
+			link(TrendingUp, "Promotions", "/promotion"),
+			link(Clock, "Attendance", "/attendance"),
+		],
+	},
+	{
+		...timeAndLeaveGroup,
+		children: timeAndLeaveGroup.children.filter(
+			(item) => item.path !== "/attendance",
+		),
+	},
+	link(GraduationCap, "Training", "/training"),
+	link(LineChart, "Task Manager", "/task-manager"),
+	...trailingItems,
+	link(BarChart3, "Analytics", "/analytics"),
+	link(LogOut, "Exit", "/exit"),
+	link(Settings, "Settings", "/settings"),
+];
+
+const staffNavItems: NavItem[] = [
+	link(LayoutDashboard, "Dashboard", "/dashboard"),
+	timeAndLeaveGroup,
+	{
+		icon: Gauge,
+		label: "Performance",
+		children: [
+			link(GraduationCap, "Training", "/training"),
+			link(TrendingUp, "Promotions", "/promotion"),
+			link(LineChart, "Task Manager", "/task-manager"),
+		],
+	},
+	link(ClipboardCheck, "Probation", "/probation"),
+	...trailingItems,
+	link(LogOut, "Exit", "/exit"),
+	link(Settings, "Settings", "/settings"),
 ];
 
 import { getCookie } from "../utils/cookies";
@@ -95,6 +156,50 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
 		}
 	}, [isAdmin, user, userOrganizations]);
 
+	const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+
+	const canSee = (item: NavLinkItem) => {
+		if (item.path === "/probation") return canManageHrModules;
+		if (isAdmin) return true;
+		return [
+			"/dashboard",
+			"/attendance",
+			"/leave",
+			"/announcement",
+			"/training",
+			"/task-manager",
+			"/permissions",
+			"/promotion",
+			"/grievances",
+			"/exit",
+			"/tickets",
+			"/documents",
+			"/settings",
+		].includes(item.path);
+	};
+
+	const renderLink = (item: NavLinkItem) => {
+		const isActive = location.pathname === item.path;
+		const Icon = item.icon;
+		return (
+			<Link
+				key={item.path}
+				to={item.path}
+				onClick={() => {
+					if (window.innerWidth < 1024) onClose?.();
+				}}
+				className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+					isActive
+						? "text-white bg-white/15"
+						: "text-white/75 hover:bg-white/10 hover:text-white"
+				}`}
+			>
+				<Icon size={18} className={isActive ? "text-white" : "text-white/70"} />
+				{item.label}
+			</Link>
+		);
+	};
+
 	return (
 		<aside
 			className={`
@@ -116,57 +221,75 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
 				</button>
 			</div>
 
-			<div className='flex-1 overflow-y-auto px-4 custom-scrollbar custom-scrollbar--dark pb-6'>
-				<nav className='space-y-1 mb-8'>
-					{navItems
-						.filter((item) => {
-							if (item.path === "/probation") return canManageHrModules;
-							if (isAdmin) return true;
-							return [
-								"/dashboard",
-								"/attendance",
-								"/leave",
-								"/announcement",
-								"/training",
-								"/task-manager",
-								"/permissions",
-								"/promotion",
-								"/grievances",
-								"/exit",
-								"/tickets",
-								"/documents",
-								"/analytics",
-								"/settings",
-							].includes(item.path);
-						})
+			<div className='flex-1 overflow-y-auto px-4 custom-scrollbar custom-scrollbar--dark'>
+				<nav className='space-y-1'>
+					{(isAdmin ? adminNavItems : staffNavItems)
+						.map((item) =>
+							isNavGroup(item)
+								? {
+										...item,
+										children: item.children
+											.filter(canSee)
+											.sort((a, b) => a.label.localeCompare(b.label)),
+									}
+								: item,
+						)
+						.filter((item) =>
+							isNavGroup(item) ? item.children.length > 0 : canSee(item),
+						)
 						.map((item) => {
-							const isActive = location.pathname === item.path;
+							if (!isNavGroup(item)) return renderLink(item);
+
+							const hasActiveChild = item.children.some(
+								(child) => child.path === location.pathname,
+							);
+							const isOpen =
+								openGroups[item.label] ?? hasActiveChild;
 							const Icon = item.icon;
+
 							return (
-								<Link
-									key={item.path}
-									to={item.path}
-									onClick={() => {
-										if (window.innerWidth < 1024) onClose?.();
-									}}
-									className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-										isActive
-											? "text-white bg-white/15"
-											: "text-white/75 hover:bg-white/10 hover:text-white"
-									}`}
-								>
-									<Icon
-										size={18}
-										className={
-											isActive ? "text-white" : "text-white/70"
+								<div key={item.label}>
+									<button
+										type='button'
+										onClick={() =>
+											setOpenGroups((prev) => ({
+												...prev,
+												[item.label]: !isOpen,
+											}))
 										}
-									/>
-									{item.label}
-								</Link>
+										aria-expanded={isOpen}
+										className={`flex w-full items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-medium transition-colors ${
+											hasActiveChild
+												? "text-white"
+												: "text-white/75 hover:bg-white/10 hover:text-white"
+										}`}
+									>
+										<Icon
+											size={18}
+											className={
+												hasActiveChild ? "text-white" : "text-white/70"
+											}
+										/>
+										<span className='flex-1 text-left'>{item.label}</span>
+										<ChevronDown
+											size={16}
+											className={`transition-transform duration-200 ${
+												isOpen ? "rotate-180" : ""
+											}`}
+										/>
+									</button>
+									{isOpen && (
+										<div className='mt-1 ml-6 space-y-1 border-l border-white/15 pl-2'>
+											{item.children.map(renderLink)}
+										</div>
+									)}
+								</div>
 							);
 						})}
 				</nav>
+			</div>
 
+			<div className='shrink-0 px-4 pt-3 pb-6'>
 				<div className='bg-white/10 rounded-2xl p-4 border border-white/10'>
 					<p className='text-xs font-semibold text-white/70 mb-3 uppercase tracking-wider'>
 						Organization

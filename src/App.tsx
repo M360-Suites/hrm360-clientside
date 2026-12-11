@@ -78,6 +78,16 @@ const RequireOrganization = () => {
 	return <Outlet />;
 };
 
+const RequireAdmin = () => {
+	const isAdmin = useAuthStore((state) => state.isAdmin);
+
+	if (!isAdmin) {
+		return <Navigate to='/dashboard' replace />;
+	}
+
+	return <Outlet />;
+};
+
 const RedirectIfAuthenticated = () => {
 	const token = getCookie("token");
 	const user = useAuthStore((state) => state.user);
@@ -236,7 +246,9 @@ const App = () => {
 
 						<Route path='/documents' element={<Documents />} />
 						<Route path='/tickets' element={<Tickets />} />
-						<Route path='/analytics' element={<Analytics />} />
+						<Route element={<RequireAdmin />}>
+							<Route path='/analytics' element={<Analytics />} />
+						</Route>
 					</Route>
 				</Route>
 
